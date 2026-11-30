@@ -1,0 +1,7 @@
+-- schema.sql
+-- PURPOSE: SQL script that creates all the database tables from scratch.
+-- Run this once to set up the database before starting the app.
+-- FUTURE CODE: CREATE TABLE statements for:
+--   - users       (id, name, email, password_hash, role, created_at)
+--   - complaints  (id, title, description, category, status, is_repeat, submitted_by, created_at)
+--   - analysis    (id, complaint_id, root_cause, recommendation, similar_ids, analyzed_at)

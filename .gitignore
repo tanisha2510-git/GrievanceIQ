@@ -1,0 +1,44 @@
+# .gitignore
+# PURPOSE: Tells Git which files and folders to IGNORE (not track or upload).
+#          This protects secrets and keeps the repository clean.
+
+# --- SECRETS (NEVER upload these) ---
+.env
+
+# --- Python cache files (auto-generated, not needed in Git) ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# --- Database file (contains real data, not for Git) ---
+database/grievanceiq.db
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Python virtual environment folder ---
+venv/
+env/
+.venv/
+
+# --- OS generated files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editor/IDE settings ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- Test coverage reports ---
+.coverage
+htmlcov/
+.pytest_cache/
+
+# --- Build artifacts ---
+*.egg-info/
+dist/
+build/

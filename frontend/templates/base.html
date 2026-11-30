@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!--
+  base.html
+  PURPOSE: The master layout template. Every other HTML page "extends" this file.
+  It contains:
+    - The <head> section with CSS links and page title
+    - The navigation bar (shown on all pages)
+    - A content block where each page inserts its own HTML
+    - The footer
+    - Script tags for JS files and Chart.js
+  FUTURE CODE: Use Jinja2 {% block content %}{% endblock %} syntax.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}GrievanceIQ{% endblock %}</title>
+  <!-- CSS will be linked here -->
+</head>
+<body>
+  <!-- Navbar will go here -->
+  <nav><!-- Navigation placeholder --></nav>
+
+  <!-- Page-specific content goes here -->
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer will go here -->
+  <footer><!-- Footer placeholder --></footer>
+
+  <!-- JS scripts will be linked here -->
+</body>
+</html>

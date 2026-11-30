@@ -1,0 +1,11 @@
+# GrievanceIQ — Python Dependencies
+# Install all packages by running:
+#   venv\Scripts\activate        (Windows — activates the virtual environment)
+#   pip install -r requirements.txt
+
+flask>=3.0.0          # Web framework — handles URLs, page rendering, and HTTP requests
+google-genai>=1.0.0   # Official Google Gemini AI SDK — for AI classification and analysis
+python-dotenv>=1.0.0  # Reads the .env file so Python can access your API key safely
+pandas>=2.0.0         # Data analysis — used for complaint statistics and trend analysis
+scikit-learn>=1.3.0   # Machine learning — used for similar complaint detection (TF-IDF)
+pytest>=8.0.0         # Testing framework — runs all test files inside the /tests folder
