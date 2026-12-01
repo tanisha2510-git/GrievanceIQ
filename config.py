@@ -1,15 +1,12 @@
 # config.py
-# PURPOSE: Central configuration file for the entire GrievanceIQ application.
-#          All settings are loaded safely from environment variables (.env).
+# PURPOSE: Central configuration file for GrievanceIQ (Mock / Demo Mode).
+#          Runs completely with built-in fictional demo data and offline intelligence;
+#          no .env file or external API credentials required.
 
 import os
-from dotenv import load_dotenv
 
 # Absolute path to the GrievanceIQ project root folder
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-
-# Load environment variables from .env without overriding system test overrides
-load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 def _resolve_db_path(raw_path: str) -> str:
@@ -20,17 +17,17 @@ def _resolve_db_path(raw_path: str) -> str:
 
 
 class Config:
-    """Application configuration loaded from environment variables."""
+    """Application configuration using built-in defaults (no .env required)."""
 
-    SECRET_KEY = os.getenv("SECRET_KEY", "grievanceiq-dev-secret-key")
-    DATABASE_PATH = _resolve_db_path(
-        os.getenv("DATABASE_PATH", os.path.join("database", "grievanceiq.db"))
-    )
-    DEBUG = os.getenv("DEBUG", "True").strip().lower() in ("true", "1", "yes")
+    SECRET_KEY = "grievanceiq-demo-secret-key"
+    DATABASE_PATH = _resolve_db_path(os.path.join("database", "grievanceiq.db"))
+    DEBUG = True
 
-    # Gemini configuration (key is read from environment, never hardcoded)
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    # Mock / Offline Demo Mode: uses deterministic TF-IDF & rule-based intelligence
+    # with zero external API calls or environment credentials.
+    AI_ENABLED = False
+    GEMINI_API_KEY = None
+    GEMINI_MODEL = "gemini-3.5-flash"
 
     # Allowed domain options for complaints
     COMPLAINT_CATEGORIES = [

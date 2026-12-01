@@ -4,6 +4,7 @@
 #   pip install -r requirements.txt
 
 flask>=3.0.0          # Web framework — handles URLs, page rendering, and HTTP requests
+gunicorn>=22.0.0      # Production WSGI server — required for Render deployment
 google-genai>=1.0.0   # Official Google Gemini AI SDK — for AI classification and analysis
 python-dotenv>=1.0.0  # Reads the .env file so Python can access your API key safely
 pandas>=2.0.0         # Data analysis — used for complaint statistics and trend analysis
