@@ -8,6 +8,7 @@ from flask import current_app
 from ai.classifier import classify_complaint
 from ai.recommendation_engine import generate_recommendations
 from ai.root_cause_analyzer import analyze_root_causes
+from backend.services.analytics_service import compute_intervention_frequency_comparison
 from backend.models.analysis import (
     fetch_analysis_by_complaint,
     fetch_interventions_by_complaint,
@@ -345,6 +346,10 @@ def get_complaint_detail(complaint_id: int) -> dict | None:
     enriched["interventions"] = fetch_interventions_by_complaint(complaint_id)
 
     all_complaints = fetch_complaints()
+    for item in enriched["interventions"]:
+        item["frequency_comparison"] = compute_intervention_frequency_comparison(
+            item, all_complaints=all_complaints
+        )
     stored_matches = (analysis or {}).get("parsed_similarity_details", [])
     sim_proxy = {"matches": stored_matches}
     enriched["repeat_info"] = detect_repeat_pattern(enriched, sim_proxy, all_complaints)

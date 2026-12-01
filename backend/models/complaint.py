@@ -1,7 +1,7 @@
 # backend/models/complaint.py
 # PURPOSE: Database operations for the 'complaints' table.
 
-from backend.models.db import get_connection
+from backend.models.db import db_session
 
 
 def insert_complaint(
@@ -21,8 +21,7 @@ def insert_complaint(
     db_path: str | None = None,
 ) -> int:
     """Insert a new complaint row and return the new complaint ID."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         if created_at:
             cursor = conn.execute(
                 """
@@ -76,8 +75,6 @@ def insert_complaint(
             )
         conn.commit()
         return cursor.lastrowid
-    finally:
-        conn.close()
 
 
 def fetch_complaints(
@@ -128,25 +125,19 @@ def fetch_complaints(
         query += " LIMIT ?"
         params.append(limit)
 
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
-    finally:
-        conn.close()
 
 
 def fetch_complaint_by_id(complaint_id: int, db_path: str | None = None) -> dict | None:
     """Fetch a single complaint record by ID."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute(
             "SELECT * FROM complaints WHERE id = ?",
             (complaint_id,),
         ).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
 
 
 def update_complaint_status_db(
@@ -157,8 +148,7 @@ def update_complaint_status_db(
     'In Progress', increment reopened_count and flag post_resolution_repeat=1.
     Returns (updated_ok, was_reopened).
     """
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         existing = conn.execute(
             "SELECT status, reopened_count FROM complaints WHERE id = ?",
             (complaint_id,),
@@ -185,24 +175,19 @@ def update_complaint_status_db(
             )
         conn.commit()
         return cursor.rowcount > 0, was_reopened
-    finally:
-        conn.close()
 
 
 def update_complaint_category_db(
     complaint_id: int, category: str, db_path: str | None = None
 ) -> bool:
     """Update complaint category and return True if a row was updated."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             "UPDATE complaints SET category = ? WHERE id = ?",
             (category, complaint_id),
         )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def update_complaint_repeat_flag_db(
@@ -212,8 +197,7 @@ def update_complaint_repeat_flag_db(
     db_path: str | None = None,
 ) -> bool:
     """Update complaint repeat flag (and optionally post_resolution_repeat)."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         if post_resolution_repeat is not None:
             cursor = conn.execute(
                 "UPDATE complaints SET is_repeat = ?, post_resolution_repeat = ? WHERE id = ?",
@@ -226,15 +210,10 @@ def update_complaint_repeat_flag_db(
             )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def count_complaints(db_path: str | None = None) -> int:
     """Return total number of complaints in the database."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute("SELECT COUNT(*) AS total FROM complaints").fetchone()
         return int(row["total"]) if row else 0
-    finally:
-        conn.close()

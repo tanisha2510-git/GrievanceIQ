@@ -3,7 +3,8 @@
 
 import os
 import sqlite3
-from flask import current_app, g
+from contextlib import contextmanager
+from flask import current_app, g, has_app_context
 
 from config import BASE_DIR, Config
 
@@ -45,6 +46,31 @@ def close_db(exception=None) -> None:
     db = g.pop("db", None)
     if db is not None:
         db.close()
+
+
+@contextmanager
+def db_session(db_path: str | None = None, conn: sqlite3.Connection | None = None):
+    """
+    Yield an active SQLite connection.
+    - If `conn` is provided, reuse it without closing.
+    - If inside a Flask request and using the app's configured DB, reuse `get_db()` (`g.db`).
+    - Otherwise (CLI scripts or isolated test `db_path`), open and close a connection.
+    """
+    if conn is not None:
+        yield conn
+        return
+
+    if has_app_context():
+        app_db_path = current_app.config.get("DATABASE_PATH")
+        if db_path is None or db_path == app_db_path:
+            yield get_db()
+            return
+
+    local_conn = get_connection(db_path)
+    try:
+        yield local_conn
+    finally:
+        local_conn.close()
 
 
 def _ensure_table_columns(

@@ -5,7 +5,6 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from config import Config
-from backend.services.analytics_service import compute_intervention_frequency_comparison
 from backend.services.complaint_service import (
     analyze_and_store_complaint_intelligence,
     create_complaint,
@@ -150,12 +149,6 @@ def complaint_detail(complaint_id: int):
     complaint = get_complaint_detail(complaint_id)
     if not complaint:
         abort(404)
-
-    all_complaints = get_all_complaints()
-    for item in complaint.get("interventions", []):
-        item["frequency_comparison"] = compute_intervention_frequency_comparison(
-            item, all_complaints=all_complaints
-        )
 
     return render_template(
         "complaint/detail.html",

@@ -12,8 +12,8 @@ from backend.models.analysis import (
     update_intervention_status_db,
 )
 from backend.models.complaint import fetch_complaint_by_id, fetch_complaints
-from backend.models.db import get_connection
-from backend.utils.helpers import format_complaint_code
+from backend.models.db import db_session
+from backend.utils.helpers import format_complaint_code, format_date, truncate_text
 
 
 CAUSATION_DISCLAIMER = (
@@ -27,8 +27,7 @@ def get_location_service_hotspots(db_path: str | None = None) -> list[dict]:
     Aggregate complaints by fictional demo location, department/service, and category.
     Exposes zero personal complainant data.
     """
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         rows = conn.execute(
             """
             SELECT
@@ -57,8 +56,6 @@ def get_location_service_hotspots(db_path: str | None = None) -> list[dict]:
                 }
             )
         return hotspots
-    finally:
-        conn.close()
 
 
 def get_resolution_quality_metrics(db_path: str | None = None) -> dict:
@@ -66,8 +63,7 @@ def get_resolution_quality_metrics(db_path: str | None = None) -> dict:
     Distinguish 'Resolved' ticket status from sustained long-term resolution
     by tracking reopened complaints and post-resolution repeat complaints.
     """
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute(
             """
             SELECT
@@ -102,17 +98,19 @@ def get_resolution_quality_metrics(db_path: str | None = None) -> dict:
             "resolution_quality_rate": quality_rate,
             "warning_active": warning_active,
         }
-    finally:
-        conn.close()
 
 
-def get_emerging_trend_alerts(db_path: str | None = None) -> list[dict]:
+def get_emerging_trend_alerts(
+    db_path: str | None = None,
+    all_complaints: list[dict] | None = None,
+) -> list[dict]:
     """
     Detect recurring / increasing complaint patterns by category, department, and location.
     Only emits alerts when >= 2 real complaints exist in the group; never invents trends
     or claims statistical significance.
     """
-    all_complaints = fetch_complaints(db_path=db_path)
+    if all_complaints is None:
+        all_complaints = fetch_complaints(db_path=db_path)
     grouped: dict[tuple[str, str, str], list[dict]] = {}
     for c in all_complaints:
         key = (c["category"], c["department"], c.get("location") or "General Zone (Demo)")
@@ -147,8 +145,7 @@ def get_emerging_trend_alerts(db_path: str | None = None) -> list[dict]:
 
 def get_dashboard_summary(db_path: str | None = None) -> dict:
     """Return overall complaint counts, breakdowns, hotspots, resolution quality, and interventions."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         totals_row = conn.execute(
             """
             SELECT
@@ -214,8 +211,6 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
             "SELECT COUNT(*) AS total FROM ai_analyses WHERE verification_status = 'Verified'"
         ).fetchone()
         verified_count = int(verified_row["total"] or 0)
-    finally:
-        conn.close()
 
     # Non-PII probable root causes summary for Final Dashboard
     latest_analyses = fetch_all_latest_analyses(db_path=db_path)
@@ -246,6 +241,14 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
     for item in interventions_list:
         item["complaint_code"] = format_complaint_code(item["complaint_id"])
 
+    recent_complaints = []
+    for row in all_complaints[:6]:
+        enriched = dict(row)
+        enriched["complaint_code"] = format_complaint_code(row["id"])
+        enriched["formatted_date"] = format_date(row.get("created_at"))
+        enriched["short_description"] = truncate_text(row.get("description"), 95)
+        recent_complaints.append(enriched)
+
     return {
         "total": total,
         "open_count": open_count,
@@ -260,12 +263,15 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
             "Completed": int_status_map.get("Completed", 0),
         },
         "recent_interventions": interventions_list,
+        "recent_complaints": recent_complaints,
         "probable_root_causes": probable_root_causes[:5],
         "analysis_count": analysis_count,
         "verified_count": verified_count,
         "location_hotspots": get_location_service_hotspots(db_path=db_path),
         "resolution_quality": get_resolution_quality_metrics(db_path=db_path),
-        "trend_alerts": get_emerging_trend_alerts(db_path=db_path),
+        "trend_alerts": get_emerging_trend_alerts(
+            db_path=db_path, all_complaints=all_complaints
+        ),
         "by_category": [
             {
                 "category": r["category"],
@@ -489,17 +495,24 @@ def get_analytics_chart_data(db_path: str | None = None) -> dict:
       - Repeat complaint statistics
     """
     summary = get_dashboard_summary(db_path=db_path)
-    all_complaints = fetch_complaints(db_path=db_path)
 
     repeat_by_cat: dict[str, dict[str, int]] = {}
-    for c in all_complaints:
-        cat = c["category"]
-        if cat not in repeat_by_cat:
-            repeat_by_cat[cat] = {"repeat": 0, "single": 0}
-        if c.get("is_repeat") == 1:
-            repeat_by_cat[cat]["repeat"] += 1
-        else:
-            repeat_by_cat[cat]["single"] += 1
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT category, is_repeat, COUNT(*) AS cnt
+            FROM complaints
+            GROUP BY category, is_repeat
+            """
+        ).fetchall()
+        for r in rows:
+            cat = r["category"]
+            if cat not in repeat_by_cat:
+                repeat_by_cat[cat] = {"repeat": 0, "single": 0}
+            if r["is_repeat"] == 1:
+                repeat_by_cat[cat]["repeat"] += int(r["cnt"] or 0)
+            else:
+                repeat_by_cat[cat]["single"] += int(r["cnt"] or 0)
 
     sorted_cats = sorted(
         repeat_by_cat.items(),

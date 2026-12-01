@@ -20,13 +20,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  try {
-    const resp = await fetch("/analytics/api/data");
-    if (resp.ok) {
-      data = await resp.json();
+  if (!data || !data.by_category) {
+    try {
+      const resp = await fetch("/analytics/api/data");
+      if (resp.ok) {
+        data = await resp.json();
+      }
+    } catch (err) {
+      // Keep null if fetch fails
     }
-  } catch (err) {
-    // Keep embedded server-side data if fetch fails
   }
 
   if (!data) {

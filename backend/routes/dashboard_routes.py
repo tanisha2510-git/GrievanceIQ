@@ -25,7 +25,7 @@ dashboard_bp = Blueprint("dashboard", __name__)
 def home():
     """Render the homepage with a clean, professional grievance dashboard layout."""
     summary = get_dashboard_summary()
-    recent_complaints = get_recent_complaints(limit=6)
+    recent_complaints = summary.get("recent_complaints") or get_recent_complaints(limit=6)
     return render_template(
         "index.html",
         summary=summary,

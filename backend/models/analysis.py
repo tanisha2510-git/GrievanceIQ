@@ -4,7 +4,7 @@
 
 import json
 from datetime import datetime
-from backend.models.db import get_connection
+from backend.models.db import db_session
 
 
 def _safe_json_list(raw_val: str | list | None) -> list:
@@ -76,8 +76,7 @@ def insert_ai_analysis(
         else (recommendations_json or "[]")
     )
 
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             """
             INSERT INTO ai_analyses (
@@ -131,8 +130,6 @@ def insert_ai_analysis(
         )
         conn.commit()
         return cursor.lastrowid
-    finally:
-        conn.close()
 
 
 def update_analysis_root_cause_fields(
@@ -149,8 +146,7 @@ def update_analysis_root_cause_fields(
     Resets verification_status to 'Pending' whenever new AI hypotheses are generated
     so AI output is never automatically marked as Verified.
     """
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             """
             UPDATE ai_analyses
@@ -176,8 +172,6 @@ def update_analysis_root_cause_fields(
         )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def update_analysis_verification(
@@ -193,8 +187,7 @@ def update_analysis_verification(
         if verification_status in ("Verified", "Rejected")
         else ""
     )
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             """
             UPDATE ai_analyses
@@ -214,8 +207,6 @@ def update_analysis_verification(
         )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def update_recommendation_feedback(
@@ -225,8 +216,7 @@ def update_recommendation_feedback(
     db_path: str | None = None,
 ) -> bool:
     """Record officer decision (Accepted, Rejected, Modified, Pending) and feedback on AI recommendations."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             """
             UPDATE ai_analyses
@@ -242,16 +232,13 @@ def update_recommendation_feedback(
         )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def fetch_analysis_by_complaint(
     complaint_id: int, db_path: str | None = None
 ) -> dict | None:
     """Return the latest AI analysis for a given complaint ID."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute(
             """
             SELECT * FROM ai_analyses
@@ -262,27 +249,21 @@ def fetch_analysis_by_complaint(
             (complaint_id,),
         ).fetchone()
         return _hydrate_analysis_row(row)
-    finally:
-        conn.close()
 
 
 def fetch_analysis_by_id(analysis_id: int, db_path: str | None = None) -> dict | None:
     """Fetch a single ai_analyses record by ID."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute(
             "SELECT * FROM ai_analyses WHERE id = ?",
             (analysis_id,),
         ).fetchone()
         return _hydrate_analysis_row(row)
-    finally:
-        conn.close()
 
 
 def fetch_all_latest_analyses(db_path: str | None = None) -> dict[int, dict]:
     """Return a mapping of complaint_id -> latest ai_analyses row."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         rows = conn.execute(
             """
             SELECT a.*
@@ -301,8 +282,6 @@ def fetch_all_latest_analyses(db_path: str | None = None) -> dict[int, dict]:
             if hydrated:
                 analyses[hydrated["complaint_id"]] = hydrated
         return analyses
-    finally:
-        conn.close()
 
 
 def insert_preventive_intervention(
@@ -326,8 +305,7 @@ def insert_preventive_intervention(
         datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status == "Completed" else ""
     )
 
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         cursor = conn.execute(
             """
             INSERT INTO preventive_interventions (
@@ -365,16 +343,13 @@ def insert_preventive_intervention(
         )
         conn.commit()
         return cursor.lastrowid
-    finally:
-        conn.close()
 
 
 def fetch_interventions_by_complaint(
     complaint_id: int, db_path: str | None = None
 ) -> list[dict]:
     """Return all preventive interventions linked to a complaint."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         rows = conn.execute(
             """
             SELECT * FROM preventive_interventions
@@ -384,8 +359,6 @@ def fetch_interventions_by_complaint(
             (complaint_id,),
         ).fetchall()
         return [dict(row) for row in rows]
-    finally:
-        conn.close()
 
 
 def fetch_all_interventions(
@@ -408,27 +381,21 @@ def fetch_all_interventions(
 
     query += " ORDER BY date(pi.intervention_date) DESC, pi.id DESC"
 
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
-    finally:
-        conn.close()
 
 
 def fetch_intervention_by_id(
     intervention_id: int, db_path: str | None = None
 ) -> dict | None:
     """Fetch a single preventive intervention by ID."""
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         row = conn.execute(
             "SELECT * FROM preventive_interventions WHERE id = ?",
             (intervention_id,),
         ).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
 
 
 def update_intervention_status_db(
@@ -441,8 +408,7 @@ def update_intervention_status_db(
     completed_at = (
         datetime.now().strftime("%Y-%m-%d %H:%M:%S") if status == "Completed" else ""
     )
-    conn = get_connection(db_path)
-    try:
+    with db_session(db_path) as conn:
         if notes is not None:
             cursor = conn.execute(
                 """
@@ -463,5 +429,3 @@ def update_intervention_status_db(
             )
         conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
