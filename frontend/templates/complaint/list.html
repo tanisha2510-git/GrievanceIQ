@@ -1,16 +1,135 @@
 {% extends "base.html" %}
-<!--
-  complaint/list.html
-  PURPOSE: Shows a table of all complaints. Admin-facing page.
-  FUTURE CODE:
-    - A searchable, filterable table of all complaints
-    - Columns: ID, Title, Category, Status, Date, Repeat Flag
-    - Filter by status (Open, In Progress, Resolved)
-    - Filter by category
-    - Each row links to the detail page for that complaint
--->
-{% block title %}All Complaints{% endblock %}
+
+{% block title %}All Complaints — GrievanceIQ{% endblock %}
+
 {% block content %}
-  <!-- Complaints table goes here -->
-  <h2>All Complaints</h2>
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Grievance Registry</span>
+    <h1>All Complaints</h1>
+    <p class="subtitle">
+      Browse, search, and filter all logged grievances across departments.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">+ Submit Grievance</a>
+  </div>
+</section>
+
+<!-- Filter Bar -->
+<section class="card filter-card">
+  <form method="GET" action="{{ url_for('complaints.list_complaints') }}" class="filter-form">
+    <div class="filter-field filter-search">
+      <label for="search">Keyword Search</label>
+      <input
+        type="text"
+        id="search"
+        name="search"
+        value="{{ filters.search }}"
+        placeholder="Search title, description, department, or reporter..."
+        class="form-control"
+      />
+    </div>
+
+    <div class="filter-field">
+      <label for="status">Status</label>
+      <select id="status" name="status" class="form-control">
+        <option value="">All Statuses</option>
+        {% for st in statuses %}
+          <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-field">
+      <label for="category">Category</label>
+      <select id="category" name="category" class="form-control">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-field">
+      <label for="department">Department</label>
+      <select id="department" name="department" class="form-control">
+        <option value="">All Departments</option>
+        {% for dept in departments %}
+          <option value="{{ dept }}" {% if filters.department == dept %}selected{% endif %}>{{ dept }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Apply</button>
+      <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<!-- Complaints Table -->
+<section class="card table-card">
+  <div class="card-header">
+    <h2>Results ({{ complaints | length }})</h2>
+    {% if filters.status or filters.category or filters.department or filters.search %}
+      <span class="chip">Filtered View</span>
+    {% endif %}
+  </div>
+
+  {% if complaints %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Complaint ID</th>
+            <th>Title &amp; Summary</th>
+            <th>Category</th>
+            <th>Location / Department</th>
+            <th>Status</th>
+            <th>Submitted By</th>
+            <th>Created Date</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in complaints %}
+            <tr>
+              <td class="mono">{{ item.complaint_code }}</td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="row-title">
+                  {{ item.title }}
+                </a>
+                {% if item.is_repeat %}
+                  <span class="badge badge-repeat">Repeat</span>
+                {% endif %}
+                <div class="row-desc">{{ item.short_description }}</div>
+              </td>
+              <td><span class="chip">{{ item.category }}</span></td>
+              <td>{{ item.department }}</td>
+              <td>
+                <span class="status-badge status-{{ item.status | lower | replace(' ', '-') }}">
+                  {{ item.status }}
+                </span>
+              </td>
+              <td>{{ item.submitted_by }}</td>
+              <td class="muted">{{ item.formatted_date }}</td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="btn btn-sm btn-secondary">
+                  View
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-box">
+      <p>No complaints match your current filters.</p>
+      <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">Clear Filters</a>
+      <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">+ Submit Complaint</a>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}

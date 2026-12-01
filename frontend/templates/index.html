@@ -1,16 +1,280 @@
 {% extends "base.html" %}
-<!--
-  index.html
-  PURPOSE: The home / landing page of GrievanceIQ.
-  FUTURE CODE:
-    - A welcome message and app description
-    - A "Submit a Complaint" button
-    - A "Admin Login" button
-    - Quick stats (total complaints, resolved today, etc.)
--->
-{% block title %}GrievanceIQ — Home{% endblock %}
+
+{% block title %}GrievanceIQ — Operations Dashboard{% endblock %}
+
 {% block content %}
-  <!-- Home page content goes here -->
-  <h1>Welcome to GrievanceIQ</h1>
-  <p>Grievance Root-Cause Intelligence and Repeat-Complaint Prevention.</p>
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Intelligence &amp; Repeat-Complaint Prevention</span>
+    <h1>Grievance Intelligence Dashboard</h1>
+    <p class="subtitle">
+      Unified overview of total grievances, repeat complaint rates, emerging location hotspots, probable root causes, resolution quality, and preventive interventions.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('analytics.analytics_dashboard') }}" class="btn btn-secondary">Analytics Charts</a>
+    <a href="{{ url_for('dashboard.interventions_hub') }}" class="btn btn-secondary">Interventions ({{ summary.intervention_count }})</a>
+    <a href="{{ url_for('dashboard.repeat_monitor') }}" class="btn btn-secondary">Repeat Monitor ({{ summary.repeat_count }})</a>
+    <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">+ Submit Complaint</a>
+  </div>
+</section>
+
+<!-- 1 & 2 & 5 & 6: Core KPI Summary Cards -->
+<section class="kpi-grid" aria-label="Summary metrics">
+  <article class="kpi-card">
+    <div class="kpi-label">1. Total Grievances</div>
+    <div class="kpi-value">{{ summary.total }}</div>
+    <div class="kpi-foot">{{ summary.open_count }} Open &bull; {{ summary.in_progress_count }} In Progress &bull; {{ summary.resolved_count }} Resolved</div>
+  </article>
+
+  <article class="kpi-card kpi-open">
+    <div class="kpi-label">2. Repeat Complaint Rate</div>
+    <div class="kpi-value">{{ summary.repeat_rate }}%</div>
+    <div class="kpi-foot">{{ summary.repeat_count }} of {{ summary.total }} flagged as repeat</div>
+  </article>
+
+  <article class="kpi-card kpi-progress">
+    <div class="kpi-label">5. Resolution Quality</div>
+    <div class="kpi-value">{{ summary.resolution_quality.resolution_quality_rate }}%</div>
+    <div class="kpi-foot">
+      {{ summary.resolution_quality.sustained_resolutions }} sustained / {{ summary.resolution_quality.resolved_total }} resolved
+      &bull; {{ summary.resolution_quality.reopened_complaints }} reopened
+    </div>
+  </article>
+
+  <article class="kpi-card kpi-resolved">
+    <div class="kpi-label">6. Preventive Interventions</div>
+    <div class="kpi-value">{{ summary.intervention_count }}</div>
+    <div class="kpi-foot">
+      {{ summary.intervention_status_counts['Planned'] }} Planned &bull;
+      {{ summary.intervention_status_counts['In Progress'] }} Active &bull;
+      {{ summary.intervention_status_counts['Completed'] }} Done
+    </div>
+  </article>
+</section>
+
+<!-- 3. Emerging Trend Alerts & Resolution Quality Warnings -->
+{% if summary.trend_alerts or summary.resolution_quality.warning_active %}
+<section class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <div>
+      <h2>3. Emerging Trend Alerts &amp; Resolution Quality Signals</h2>
+      <p class="card-subtitle">Observed count-based alerts across fictional demo locations (not claims of statistical significance)</p>
+    </div>
+    <span class="chip">{{ summary.trend_alerts | length }} Alert(s)</span>
+  </div>
+
+  {% if summary.resolution_quality.warning_active %}
+    <div class="hypothesis-disclaimer" style="margin-bottom: 0.85rem;">
+      <strong>Resolution Quality Warning Signal:</strong>
+      {{ summary.resolution_quality.reopened_complaints }} complaint(s) reopened after resolution and
+      {{ summary.resolution_quality.post_resolution_repeats }} recurring complaint(s) appeared after a prior 'Resolved' status.
+      Marking a ticket "Resolved" does not confirm long-term root-cause elimination.
+    </div>
+  {% endif %}
+
+  {% if summary.trend_alerts %}
+    <div class="similar-list">
+      {% for alert in summary.trend_alerts[:4] %}
+        <div class="similar-item">
+          <div class="similar-top">
+            <strong>{{ alert.message }}</strong>
+            <span class="priority-badge priority-{{ alert.severity | lower }}">{{ alert.severity }} Signal</span>
+          </div>
+          <div class="id-pill-row">
+            {% for sid in alert.supporting_ids %}
+              <a href="{{ url_for('complaints.complaint_detail', complaint_id=sid) }}" class="id-pill mono">
+                GRV-{{ "%04d"|format(sid) }}
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<!-- 3 & 4: Location/Service Hotspots + Probable Root Causes -->
+<section class="dashboard-split">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2>3. Location &amp; Service Hotspots</h2>
+        <p class="card-subtitle">Aggregated fictional demo zones (no personal addresses)</p>
+      </div>
+      <span class="chip">{{ summary.location_hotspots | selectattr('is_hotspot') | list | length }} Hotspot(s)</span>
+    </div>
+    {% if summary.location_hotspots %}
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Location (Demo)</th>
+              <th>Department / Service</th>
+              <th>Count</th>
+              <th>Repeats</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for hs in summary.location_hotspots[:6] %}
+              <tr>
+                <td>
+                  <strong>{{ hs.location }}</strong>
+                  {% if hs.is_hotspot %}
+                    <span class="badge badge-repeat">Hotspot</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {{ hs.department }}
+                  <div class="muted">{{ hs.category }}</div>
+                </td>
+                <td><strong>{{ hs.complaint_count }}</strong></td>
+                <td>{{ hs.repeat_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty-state">No location data recorded yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2>4. Probable Root Causes</h2>
+        <p class="card-subtitle">AI decision-support hypotheses (human review mandatory)</p>
+      </div>
+      <span class="chip">{{ summary.verified_count }} Verified</span>
+    </div>
+    {% if summary.probable_root_causes %}
+      <div class="similar-list">
+        {% for rc in summary.probable_root_causes %}
+          <div class="similar-item">
+            <div class="similar-top">
+              <a href="{{ url_for('complaints.complaint_detail', complaint_id=rc.complaint_id) }}" class="row-title">
+                <span class="mono">{{ rc.complaint_code }}</span> &bull; {{ rc.location }}
+              </a>
+              <span class="verify-badge verify-{{ rc.verification_status | lower }}">{{ rc.verification_status }}</span>
+            </div>
+            <div class="muted" style="margin-top: 0.2rem;">{{ rc.category }} &bull; {{ rc.department }} &bull; Rec: {{ rc.recommendation_decision }}</div>
+            <p class="similar-reason" style="margin-bottom: 0;">{{ rc.root_cause[:140] }}{% if rc.root_cause | length > 140 %}...{% endif %}</p>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="empty-state">No root-cause hypotheses generated yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<!-- 6. Preventive Interventions Summary + Recent Grievances -->
+<section class="card table-card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <div>
+      <h2>6. Preventive Interventions &amp; Status</h2>
+      <p class="card-subtitle">Tracked actions addressing recurring complaints</p>
+    </div>
+    <a href="{{ url_for('dashboard.interventions_hub') }}" class="text-link">Manage All Interventions &rarr;</a>
+  </div>
+  {% if summary.recent_interventions %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Linked ID</th>
+            <th>Action Title</th>
+            <th>Department</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in summary.recent_interventions %}
+            <tr>
+              <td class="mono"><a href="{{ url_for('complaints.complaint_detail', complaint_id=inv.complaint_id) }}">{{ inv.complaint_code }}</a></td>
+              <td>{{ inv.action_title }}</td>
+              <td>{{ inv.department }}</td>
+              <td><span class="priority-badge priority-{{ inv.priority | lower }}">{{ inv.priority }}</span></td>
+              <td><span class="status-badge status-{{ inv.status | lower | replace(' ', '-') }}">{{ inv.status }}</span></td>
+              <td class="muted">{{ inv.intervention_date }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-state">No preventive interventions logged yet.</p>
+  {% endif %}
+</section>
+
+<section class="card table-card">
+  <div class="card-header">
+    <div>
+      <h2>Recent Grievances</h2>
+      <p class="card-subtitle">Latest submissions across fictional demo zones and departments</p>
+    </div>
+    <a href="{{ url_for('complaints.list_complaints') }}" class="text-link">See full directory &rarr;</a>
+  </div>
+
+  {% if recent_complaints %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Location &amp; Dept (Demo)</th>
+            <th>Status</th>
+            <th>Created Date</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in recent_complaints %}
+            <tr>
+              <td class="mono">{{ item.complaint_code }}</td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="row-title">
+                  {{ item.title }}
+                </a>
+                {% if item.is_repeat %}
+                  <span class="badge badge-repeat">Repeat</span>
+                {% endif %}
+                {% if item.post_resolution_repeat %}
+                  <span class="badge badge-repeat">Post-Resolution</span>
+                {% endif %}
+              </td>
+              <td><span class="chip">{{ item.category }}</span></td>
+              <td>
+                {{ item.location }}
+                <div class="muted">{{ item.department }}</div>
+              </td>
+              <td>
+                <span class="status-badge status-{{ item.status | lower | replace(' ', '-') }}">
+                  {{ item.status }}
+                </span>
+              </td>
+              <td class="muted">{{ item.formatted_date }}</td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="btn btn-sm btn-secondary">
+                  View
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-box">
+      <p>No complaints have been submitted yet.</p>
+      <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">Submit the First Grievance</a>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}

@@ -1,34 +1,85 @@
 <!DOCTYPE html>
-<!--
-  base.html
-  PURPOSE: The master layout template. Every other HTML page "extends" this file.
-  It contains:
-    - The <head> section with CSS links and page title
-    - The navigation bar (shown on all pages)
-    - A content block where each page inserts its own HTML
-    - The footer
-    - Script tags for JS files and Chart.js
-  FUTURE CODE: Use Jinja2 {% block content %}{% endblock %} syntax.
--->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}GrievanceIQ{% endblock %}</title>
-  <!-- CSS will be linked here -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/complaint.css') }}" />
 </head>
 <body>
-  <!-- Navbar will go here -->
-  <nav><!-- Navigation placeholder --></nav>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="{{ url_for('dashboard.home') }}" class="brand">
+        <span class="brand-badge">IQ</span>
+        <div>
+          <span class="brand-name">GrievanceIQ</span>
+          <span class="brand-sub">Root-Cause Intelligence</span>
+        </div>
+      </a>
 
-  <!-- Page-specific content goes here -->
-  <main>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="{{ url_for('dashboard.home') }}"
+           class="nav-link {% if request.endpoint in ('dashboard.home', 'dashboard.dashboard_alias') %}active{% endif %}">
+          Dashboard
+        </a>
+        <a href="{{ url_for('complaints.list_complaints') }}"
+           class="nav-link {% if request.endpoint in ('complaints.list_complaints', 'complaints.complaint_detail') %}active{% endif %}">
+          All Complaints
+        </a>
+        <a href="{{ url_for('dashboard.repeat_monitor') }}"
+           class="nav-link {% if request.endpoint == 'dashboard.repeat_monitor' %}active{% endif %}">
+          Repeat Monitor
+        </a>
+        <a href="{{ url_for('dashboard.interventions_hub') }}"
+           class="nav-link {% if request.endpoint in ('dashboard.interventions_hub', 'dashboard.create_intervention_route') %}active{% endif %}">
+          Interventions
+        </a>
+        <a href="{{ url_for('analytics.analytics_dashboard') }}"
+           class="nav-link {% if request.endpoint == 'analytics.analytics_dashboard' %}active{% endif %}">
+          Analytics
+        </a>
+        <a href="{{ url_for('complaints.submit_complaint') }}"
+           class="nav-cta {% if request.endpoint == 'complaints.submit_complaint' %}active{% endif %}">
+          + Submit Grievance
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="governance-bar">
+    <div class="container governance-bar-inner">
+      <span><strong>Prototype Notice:</strong> Uses fictional demonstration data only (no live government or MP CM Helpline 181 data).</span>
+      <span>AI outputs are decision-support suggestions &bull; Mandatory human review &bull; Zero automated penalties &bull; No PII in analytics</span>
+    </div>
+  </div>
+
+  <main class="container main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" id="flash-stack">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}" role="alert">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" aria-label="Dismiss">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
     {% block content %}{% endblock %}
   </main>
 
-  <!-- Footer will go here -->
-  <footer><!-- Footer placeholder --></footer>
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>GrievanceIQ</strong> &mdash; Grievance Root-Cause Intelligence &amp; Repeat-Complaint Prevention</span>
+      <span class="footer-meta">PROMPTWARS &times; DEVLINKHUB Hackathon &bull; Foundation Build</span>
+    </div>
+  </footer>
 
-  <!-- JS scripts will be linked here -->
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

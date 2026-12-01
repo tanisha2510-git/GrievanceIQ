@@ -1,16 +1,115 @@
 {% extends "base.html" %}
-<!--
-  dashboard/analytics.html
-  PURPOSE: Full analytics page with charts powered by Chart.js.
-  FUTURE CODE:
-    - Line chart: complaints over time (monthly trend)
-    - Pie chart: complaints by category breakdown
-    - Bar chart: top root causes
-    - Bar chart: resolution time averages
-    - Charts are rendered by charts.js using data from /analytics/api/data
--->
-{% block title %}Analytics{% endblock %}
+
+{% block title %}Analytics Dashboard — GrievanceIQ{% endblock %}
+
 {% block content %}
-  <!-- Chart.js canvas elements go here -->
-  <h2>Analytics</h2>
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Visual Intelligence</span>
+    <h1>Analytics Dashboard</h1>
+    <p class="subtitle">
+      Live distribution of grievances across categories, departments, resolution statuses, and repeat complaint patterns.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('dashboard.repeat_monitor') }}" class="btn btn-secondary">Repeat Monitor</a>
+    <a href="{{ url_for('dashboard.interventions_hub') }}" class="btn btn-secondary">Interventions</a>
+    <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">+ Submit Complaint</a>
+  </div>
+</section>
+
+<!-- Top Summary KPIs -->
+<section class="kpi-grid">
+  <article class="kpi-card">
+    <div class="kpi-label">Total Complaints</div>
+    <div class="kpi-value">{{ chart_data.summary.total }}</div>
+    <div class="kpi-foot">{{ chart_data.summary.open_count }} Open &bull; {{ chart_data.summary.resolved_count }} Resolved</div>
+  </article>
+
+  <article class="kpi-card kpi-open">
+    <div class="kpi-label">Repeat Complaints</div>
+    <div class="kpi-value">{{ chart_data.summary.repeat_count }}</div>
+    <div class="kpi-foot">{{ chart_data.summary.repeat_rate }}% of total grievances</div>
+  </article>
+
+  <article class="kpi-card kpi-progress">
+    <div class="kpi-label">Verified Root Causes</div>
+    <div class="kpi-value">{{ chart_data.summary.verified_count }}</div>
+    <div class="kpi-foot">Human-confirmed hypotheses</div>
+  </article>
+
+  <article class="kpi-card kpi-resolved">
+    <div class="kpi-label">Tracked Interventions</div>
+    <div class="kpi-value">{{ chart_data.summary.intervention_count }}</div>
+    <div class="kpi-foot">Active preventive actions</div>
+  </article>
+</section>
+
+<div id="chart-fallback-notice" class="hypothesis-disclaimer" style="display: none;">
+  <strong>Chart Notice:</strong> Chart.js library could not be loaded (for example, offline browser). Summary data tables remain available on the Dashboard and Repeat Monitor.
+</div>
+
+<!-- 2x2 Chart.js Grid -->
+<section class="analytics-grid">
+  <article class="card chart-card">
+    <div class="card-header">
+      <div>
+        <h2>Complaints by Category</h2>
+        <p class="card-subtitle">Share across grievance domains</p>
+      </div>
+      <span class="chip">{{ chart_data.by_category.labels | length }} Categories</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="categoryChart" aria-label="Complaints by Category"></canvas>
+    </div>
+  </article>
+
+  <article class="card chart-card">
+    <div class="card-header">
+      <div>
+        <h2>Complaints by Department</h2>
+        <p class="card-subtitle">Volume per location or responsible unit</p>
+      </div>
+      <span class="chip">{{ chart_data.by_department.labels | length }} Departments</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="departmentChart" aria-label="Complaints by Department"></canvas>
+    </div>
+  </article>
+
+  <article class="card chart-card">
+    <div class="card-header">
+      <div>
+        <h2>Complaint Status Distribution</h2>
+        <p class="card-subtitle">Open vs. In Progress vs. Resolved</p>
+      </div>
+      <span class="chip">{{ chart_data.summary.total }} Total</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="statusChart" aria-label="Complaint Status Distribution"></canvas>
+    </div>
+  </article>
+
+  <article class="card chart-card">
+    <div class="card-header">
+      <div>
+        <h2>Repeat Complaint Statistics</h2>
+        <p class="card-subtitle">Recurring vs. single complaints by category</p>
+      </div>
+      <span class="chip">{{ chart_data.summary.repeat_rate }}% Repeat Rate</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="repeatChart" aria-label="Repeat Complaint Statistics"></canvas>
+    </div>
+  </article>
+</section>
+
+<script id="analytics-initial-data" type="application/json">
+  {{ chart_data | tojson }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 {% endblock %}

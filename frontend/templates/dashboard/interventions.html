@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}Root-Cause Verification &amp; Interventions — GrievanceIQ{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Preventive Operations</span>
+    <h1>Root-Cause Verification &amp; Interventions</h1>
+    <p class="subtitle">
+      Review AI-generated root-cause hypotheses, record administrator verification, and track preventive interventions over time.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('dashboard.repeat_monitor') }}" class="btn btn-secondary">Repeat Monitor</a>
+    <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">All Complaints</a>
+  </div>
+</section>
+
+<div class="hypothesis-disclaimer" style="margin-bottom: 1.25rem;">
+  <strong>Analytical Safeguard:</strong> {{ overview.causation_disclaimer }}
+</div>
+
+<div class="form-layout" style="margin-bottom: 1.5rem;">
+  <!-- Create New Preventive Intervention -->
+  <section class="card form-card">
+    <div class="card-header">
+      <h2>Create Preventive Intervention</h2>
+      <span class="chip">Admin Action</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('dashboard.create_intervention_route') }}">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="complaint_id">Linked Complaint <span class="required">*</span></label>
+          <select id="complaint_id" name="complaint_id" class="form-control {% if errors.complaint_id %}is-invalid{% endif %}" required>
+            <option value="">-- Select a complaint --</option>
+            {% for c in overview.complaints %}
+              <option value="{{ c.id }}" {% if form_data.complaint_id == (c.id | string) %}selected{% endif %}>
+                {{ c.complaint_code }} &mdash; {{ c.title[:55] }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if errors.complaint_id %}<span class="field-error">{{ errors.complaint_id }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="department">Responsible Department <span class="required">*</span></label>
+          <input type="text" id="department" name="department" list="dept-options" value="{{ form_data.department }}" placeholder="e.g., IT Support" class="form-control {% if errors.department %}is-invalid{% endif %}" required />
+          <datalist id="dept-options">
+            {% for dept in departments %}
+              <option value="{{ dept }}"></option>
+            {% endfor %}
+          </datalist>
+          {% if errors.department %}<span class="field-error">{{ errors.department }}</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="action_title">Intervention Action Title <span class="required">*</span></label>
+        <input type="text" id="action_title" name="action_title" value="{{ form_data.action_title }}" placeholder="e.g., Expand Block B DHCP lease pool & add AP" class="form-control {% if errors.action_title %}is-invalid{% endif %}" required />
+        {% if errors.action_title %}<span class="field-error">{{ errors.action_title }}</span>{% endif %}
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="priority">Priority</label>
+          <select id="priority" name="priority" class="form-control">
+            {% for pr in ['High', 'Medium', 'Low'] %}
+              <option value="{{ pr }}" {% if form_data.priority == pr %}selected{% endif %}>{{ pr }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="status">Initial Status</label>
+          <select id="status" name="status" class="form-control">
+            {% for st in ['Planned', 'In Progress', 'Completed'] %}
+              <option value="{{ st }}" {% if form_data.status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="intervention_date">Intervention Date (YYYY-MM-DD)</label>
+        <input type="date" id="intervention_date" name="intervention_date" value="{{ form_data.intervention_date }}" class="form-control {% if errors.intervention_date %}is-invalid{% endif %}" />
+        {% if errors.intervention_date %}<span class="field-error">{{ errors.intervention_date }}</span>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label for="recommendation">Action Steps <span class="required">*</span></label>
+        <textarea id="recommendation" name="recommendation" rows="3" placeholder="Specific operational steps to resolve the underlying cause..." class="form-control {% if errors.recommendation %}is-invalid{% endif %}" required>{{ form_data.recommendation }}</textarea>
+        {% if errors.recommendation %}<span class="field-error">{{ errors.recommendation }}</span>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label for="prevention_mechanism">How This Prevents Recurrence</label>
+        <input type="text" id="prevention_mechanism" name="prevention_mechanism" value="{{ form_data.prevention_mechanism }}" placeholder="Explain how this change prevents repeat complaints..." class="form-control" />
+      </div>
+
+      <button type="submit" class="btn btn-primary">+ Create Tracked Intervention</button>
+    </form>
+  </section>
+
+  <!-- Filter & Summary Sidebar -->
+  <aside class="card guide-card">
+    <h3>Filter Interventions</h3>
+    <form method="GET" action="{{ url_for('dashboard.interventions_hub') }}">
+      <div class="form-group">
+        <label for="filter_status">Status</label>
+        <select id="filter_status" name="status" class="form-control">
+          <option value="">All Statuses</option>
+          {% for st in ['Planned', 'In Progress', 'Completed'] %}
+            <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-secondary btn-block">Filter Tracker</button>
+    </form>
+    <div class="info-note">
+      <strong>Human-in-the-Loop Policy:</strong> AI root-cause hypotheses always start as <strong>Pending</strong> until an administrator explicitly marks them <strong>Verified</strong> or <strong>Rejected</strong>.
+    </div>
+  </aside>
+</div>
+
+<!-- Tracked Preventive Interventions Table -->
+<section class="card table-card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2>Tracked Preventive Interventions ({{ overview.interventions | length }})</h2>
+    <span class="chip">Lifecycle Tracker</span>
+  </div>
+
+  {% if overview.interventions %}
+    <div class="similar-list">
+      {% for item in overview.interventions %}
+        <div class="intervention-item">
+          <div class="intervention-top">
+            <div>
+              <strong>{{ item.action_title }}</strong>
+              <div class="muted">
+                Linked: <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.complaint_id) }}" class="mono">{{ item.complaint_code }}</a>
+                &bull; Department: <strong>{{ item.department }}</strong>
+                &bull; Date: {{ item.intervention_date or item.created_at[:10] }}
+                &bull; {{ item.source }}
+              </div>
+            </div>
+            <div class="similar-scores">
+              <span class="priority-badge priority-{{ item.priority | lower }}">{{ item.priority }} Priority</span>
+              <span class="status-badge status-{{ item.status | lower | replace(' ', '-') }}">{{ item.status }}</span>
+            </div>
+          </div>
+
+          <p>{{ item.recommendation }}</p>
+          {% if item.prevention_mechanism %}
+            <div class="prevention-box" style="margin-top: 0.45rem;">
+              <strong>Prevention Mechanism:</strong> {{ item.prevention_mechanism }}
+            </div>
+          {% endif %}
+
+          <div class="freq-box">
+            <div><strong>Before vs. After Frequency:</strong> {{ item.frequency_comparison.summary }}</div>
+            <div class="muted" style="font-size: 0.78rem; margin-top: 0.2rem;">{{ item.frequency_comparison.disclaimer }}</div>
+          </div>
+
+          <form method="POST" action="{{ url_for('dashboard.update_intervention_status_route', intervention_id=item.id) }}" class="inline-status-form">
+            <input type="hidden" name="next" value="{{ url_for('dashboard.interventions_hub', status=status_filter) }}" />
+            <select name="status" class="form-control form-control-sm">
+              {% for st in ['Planned', 'In Progress', 'Completed'] %}
+                <option value="{{ st }}" {% if item.status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="notes" value="{{ item.notes or '' }}" placeholder="Optional progress note..." class="form-control form-control-sm" />
+            <button type="submit" class="btn btn-sm btn-secondary">Update Status</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty-state">No interventions match the current filter.</p>
+  {% endif %}
+</section>
+
+<!-- Root-Cause Hypothesis Verification Queue -->
+<section class="card table-card">
+  <div class="card-header">
+    <h2>Root-Cause Hypotheses &amp; Human Verification ({{ overview.root_cause_reviews | length }})</h2>
+    <span class="chip">Admin Review Queue</span>
+  </div>
+
+  {% if overview.root_cause_reviews %}
+    <div class="similar-list">
+      {% for rev in overview.root_cause_reviews %}
+        <div class="similar-item">
+          <div class="similar-top">
+            <div>
+              <a href="{{ url_for('complaints.complaint_detail', complaint_id=rev.complaint_id) }}" class="row-title">
+                <span class="mono">{{ rev.complaint_code }}</span> &mdash; {{ rev.complaint_title }}
+              </a>
+              <div class="muted">{{ rev.category }} &bull; {{ rev.department }}</div>
+            </div>
+            <div class="similar-scores">
+              <span class="verify-badge verify-{{ rev.analysis.verification_status | lower }}">
+                {{ rev.analysis.verification_status }}
+              </span>
+              {% if rev.analysis.root_cause_confidence %}
+                <span class="chip">Confidence: {{ rev.analysis.root_cause_confidence }}</span>
+              {% endif %}
+              {% if rev.analysis.root_cause_source %}
+                <span class="source-badge {% if 'Fallback' in rev.analysis.root_cause_source %}source-fallback{% else %}source-ai{% endif %}">
+                  {{ rev.analysis.root_cause_source }}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+
+          <p class="similar-reason">{{ rev.analysis.root_cause }}</p>
+
+          <form method="POST" action="{{ url_for('complaints.verify_root_cause_route', complaint_id=rev.complaint_id) }}" class="inline-status-form">
+            <input type="hidden" name="next" value="{{ url_for('dashboard.interventions_hub') }}" />
+            <select name="verification_status" class="form-control form-control-sm">
+              {% for opt in ['Pending', 'Verified', 'Rejected'] %}
+                <option value="{{ opt }}" {% if rev.analysis.verification_status == opt %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="admin_feedback" value="{{ rev.analysis.admin_feedback or '' }}" placeholder="Admin verification feedback..." class="form-control form-control-sm" />
+            <button type="submit" class="btn btn-sm btn-primary">Save Review</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty-state">No root-cause hypotheses have been generated yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

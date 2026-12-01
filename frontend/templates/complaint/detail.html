@@ -1,17 +1,496 @@
 {% extends "base.html" %}
-<!--
-  complaint/detail.html
-  PURPOSE: Shows all information about ONE specific complaint, including AI analysis.
-  FUTURE CODE:
-    - Complaint full text, category, status, submitted by, date
-    - AI Root Cause section (from Gemini)
-    - AI Recommendations section (from Gemini)
-    - Similar Complaints section (links to similar ones)
-    - Admin can update status from this page
-    - Repeat complaint badge if flagged
--->
-{% block title %}Complaint Detail{% endblock %}
+
+{% block title %}{{ complaint.complaint_code }} — {{ complaint.title }}{% endblock %}
+
 {% block content %}
-  <!-- Single complaint detail view goes here -->
-  <h2>Complaint Details</h2>
+<section class="page-header">
+  <div>
+    <div class="detail-badges">
+      <span class="mono chip">{{ complaint.complaint_code }}</span>
+      <span class="status-badge status-{{ complaint.status | lower | replace(' ', '-') }}">
+        {{ complaint.status }}
+      </span>
+      {% if complaint.is_repeat %}
+        <span class="badge badge-repeat">Repeat Pattern Flagged</span>
+      {% endif %}
+      {% if complaint.analysis and complaint.analysis.analysis_source %}
+        <span class="source-badge {% if 'Fallback' in complaint.analysis.analysis_source %}source-fallback{% else %}source-ai{% endif %}">
+          {{ complaint.analysis.analysis_source }}
+        </span>
+      {% endif %}
+    </div>
+    <h1>{{ complaint.title }}</h1>
+    <p class="subtitle">
+      Submitted by <strong>{{ complaint.submitted_by }}</strong> on {{ complaint.formatted_date }}
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('dashboard.interventions_hub') }}" class="btn btn-secondary">Interventions Hub</a>
+    <a href="{{ url_for('dashboard.repeat_monitor') }}" class="btn btn-secondary">Repeat Monitor</a>
+    <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">&larr; All Complaints</a>
+  </div>
+</section>
+
+<div class="detail-grid">
+  <!-- Main Complaint Content -->
+  <div class="detail-main">
+    <section class="card">
+      <div class="card-header">
+        <h2>Grievance Details</h2>
+        <span class="chip">{{ complaint.category }}</span>
+      </div>
+
+      <dl class="meta-grid">
+        <div>
+          <dt>Complaint ID</dt>
+          <dd class="mono">{{ complaint.complaint_code }}</dd>
+        </div>
+        <div>
+          <dt>Assigned Category &amp; Language</dt>
+          <dd>{{ complaint.category }} &bull; <span class="chip">{{ complaint.language or 'English' }}</span></dd>
+        </div>
+        <div>
+          <dt>Location Zone (Demo)</dt>
+          <dd>{{ complaint.location or 'General Zone (Demo)' }}</dd>
+        </div>
+        <div>
+          <dt>Department / Service</dt>
+          <dd>{{ complaint.department }}</dd>
+        </div>
+        <div>
+          <dt>Created Date</dt>
+          <dd>{{ complaint.formatted_date }}</dd>
+        </div>
+        <div>
+          <dt>Resolution Quality Signal</dt>
+          <dd>
+            {% if complaint.reopened_count and complaint.reopened_count > 0 %}
+              <span class="badge badge-repeat">Reopened {{ complaint.reopened_count }}x</span>
+            {% endif %}
+            {% if complaint.post_resolution_repeat %}
+              <span class="badge badge-repeat">Post-Resolution Repeat</span>
+            {% endif %}
+            {% if not complaint.reopened_count and not complaint.post_resolution_repeat %}
+              No reopening or post-resolution repeat flagged
+            {% endif %}
+          </dd>
+        </div>
+      </dl>
+
+      {% if complaint.analysis and complaint.analysis.language_note %}
+        <div class="hypothesis-disclaimer" style="margin-bottom: 1rem;">
+          <strong>Language Processing Limitation:</strong> {{ complaint.analysis.language_note }}
+        </div>
+      {% endif %}
+
+      <div class="description-block">
+        <h3>Full Description</h3>
+        <p>{{ complaint.description }}</p>
+      </div>
+    </section>
+
+    <!-- Step 2 Feature 1: AI Complaint Categorization -->
+    <section class="card">
+      <div class="card-header">
+        <h2>AI Complaint Categorization</h2>
+        {% if complaint.analysis and complaint.analysis.analysis_source %}
+          <span class="source-badge {% if 'Fallback' in complaint.analysis.analysis_source %}source-fallback{% else %}source-ai{% endif %}">
+            {{ complaint.analysis.analysis_source }}
+          </span>
+        {% else %}
+          <span class="chip">Not Analyzed Yet</span>
+        {% endif %}
+      </div>
+
+      {% if complaint.analysis %}
+        <div class="analysis-box">
+          <div class="analysis-row">
+            <strong>Predicted Category:</strong>
+            <span class="chip">{{ complaint.analysis.predicted_category or complaint.category }}</span>
+            {% if complaint.analysis.confidence_score %}
+              <span class="muted">Confidence: {{ (complaint.analysis.confidence_score * 100) | round | int }}%</span>
+            {% endif %}
+          </div>
+          {% if complaint.analysis.classification_reason %}
+            <div class="analysis-row">
+              <strong>Classification Explanation:</strong>
+              <p>{{ complaint.analysis.classification_reason }}</p>
+            </div>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="empty-state">
+          Categorization intelligence has not been executed for this complaint yet. Use <strong>Run AI Intelligence</strong> on the right to analyze it now.
+        </p>
+      {% endif %}
+    </section>
+
+    <!-- Step 2 Feature 2: Similar Complaint Detection -->
+    <section class="card">
+      <div class="card-header">
+        <h2>Similar Complaints</h2>
+        {% if complaint.analysis and complaint.analysis.parsed_similarity_details %}
+          <span class="chip">{{ complaint.analysis.parsed_similarity_details | length }} Match(es)</span>
+        {% else %}
+          <span class="chip">0 Matches</span>
+        {% endif %}
+      </div>
+
+      {% if complaint.analysis and complaint.analysis.parsed_similarity_details %}
+        <div class="similar-list">
+          {% for match in complaint.analysis.parsed_similarity_details %}
+            <div class="similar-item">
+              <div class="similar-top">
+                <div>
+                  <a href="{{ url_for('complaints.complaint_detail', complaint_id=match.id) }}" class="row-title">
+                    <span class="mono">{{ match.complaint_code }}</span> &mdash; {{ match.title }}
+                  </a>
+                  <div class="muted">{{ match.category }} &bull; {{ match.department }} &bull; {{ match.status }}</div>
+                </div>
+                <div class="similar-scores">
+                  <span class="score-pill">{{ match.similarity_percent }}% Similar</span>
+                  <span class="chip">{{ match.match_label }}</span>
+                </div>
+              </div>
+              <p class="similar-reason">{{ match.reason }}</p>
+              <span class="source-badge {% if 'Fallback' in match.source %}source-fallback{% else %}source-ai{% endif %}">
+                {{ match.source }}
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-state">
+          No semantically similar complaints found in the current registry.
+        </p>
+      {% endif %}
+    </section>
+
+    <!-- Step 2 Feature 3: Repeat Complaint Pattern Detection -->
+    <section class="card">
+      <div class="card-header">
+        <h2>Repeat Complaint Detection</h2>
+        {% if complaint.repeat_info.is_repeat %}
+          <span class="badge badge-repeat">Recurring Pattern</span>
+        {% else %}
+          <span class="chip">Isolated Occurrence</span>
+        {% endif %}
+      </div>
+
+      <div class="analysis-box">
+        <div class="analysis-row">
+          <strong>Pattern Type:</strong> {{ complaint.repeat_info.pattern_type }}
+        </div>
+        <div class="analysis-row">
+          <strong>Related Complaints Count:</strong> {{ complaint.repeat_info.related_count }}
+          <span class="muted">
+            (Same Category: {{ complaint.repeat_info.group_stats.same_category_count }},
+            Same Department: {{ complaint.repeat_info.group_stats.same_department_count }},
+            Same Category + Dept: {{ complaint.repeat_info.group_stats.same_cat_dept_count }})
+          </span>
+        </div>
+        <div class="analysis-row">
+          <strong>Summary:</strong>
+          <p>{{ complaint.repeat_info.pattern_summary }}</p>
+        </div>
+        {% if complaint.repeat_info.supporting_ids %}
+          <div class="analysis-row">
+            <strong>Supporting Complaint IDs:</strong>
+            <div class="id-pill-row">
+              {% for sid in complaint.repeat_info.supporting_ids %}
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=sid) }}" class="id-pill mono">
+                  GRV-{{ "%04d"|format(sid) }}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Step 3 Feature 1: Probable Root-Cause Hypotheses (AI / Fallback) -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Probable Root-Cause Hypotheses</h2>
+          <p class="card-subtitle">AI-generated hypotheses for administrator review &mdash; not confirmed facts</p>
+        </div>
+        {% if complaint.analysis and complaint.analysis.root_cause_source %}
+          <span class="source-badge {% if 'Fallback' in complaint.analysis.root_cause_source %}source-fallback{% else %}source-ai{% endif %}">
+            {{ complaint.analysis.root_cause_source }}
+          </span>
+        {% else %}
+          <span class="chip">Not Generated Yet</span>
+        {% endif %}
+      </div>
+
+      {% if complaint.analysis and complaint.analysis.parsed_root_cause_hypotheses %}
+        <div class="hypothesis-disclaimer">
+          <strong>Important:</strong> These root causes are AI-generated hypotheses based on recorded grievance patterns, not confirmed operational facts until verified by an administrator.
+        </div>
+
+        <div class="similar-list">
+          {% for hyp in complaint.analysis.parsed_root_cause_hypotheses %}
+            <div class="similar-item">
+              <div class="similar-top">
+                <strong>{{ hyp.cause_title }}</strong>
+                <div class="similar-scores">
+                  <span class="score-pill">Confidence: {{ hyp.confidence_level }} ({{ (hyp.confidence_score * 100) | round | int }}%)</span>
+                </div>
+              </div>
+              <p class="similar-reason">{{ hyp.explanation }}</p>
+              <div class="analysis-row">
+                <strong>Evidence Supporting IDs:</strong>
+                <div class="id-pill-row">
+                  {% for sid in hyp.supporting_complaint_ids %}
+                    <a href="{{ url_for('complaints.complaint_detail', complaint_id=sid) }}" class="id-pill mono">
+                      GRV-{{ "%04d"|format(sid) }}
+                    </a>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% elif complaint.analysis and complaint.analysis.root_cause %}
+        <div class="hypothesis-disclaimer">
+          <strong>Important:</strong> AI-generated hypothesis &mdash; not a confirmed fact until verified by an administrator.
+        </div>
+        <div class="analysis-box">
+          <p>{{ complaint.analysis.root_cause }}</p>
+        </div>
+      {% else %}
+        <p class="empty-state">
+          No probable root-cause hypotheses generated yet. Click <strong>Analyze Root Cause &amp; Recommendations</strong> in the sidebar.
+        </p>
+      {% endif %}
+    </section>
+
+    <!-- Step 3 Feature 3: Human Administrator Verification (Kept Separate from AI Results) -->
+    <section class="card verification-card">
+      <div class="card-header">
+        <div>
+          <h2>Administrator Human Verification</h2>
+          <p class="card-subtitle">Human decision and review feedback (independent from AI output)</p>
+        </div>
+        {% set v_status = (complaint.analysis.verification_status if complaint.analysis and complaint.analysis.verification_status else 'Pending') %}
+        <span class="verify-badge verify-{{ v_status | lower }}">
+          {{ v_status }}
+        </span>
+      </div>
+
+      {% if complaint.analysis and (complaint.analysis.root_cause or complaint.analysis.parsed_root_cause_hypotheses) %}
+        {% if complaint.analysis.verified_at %}
+          <div class="analysis-box" style="margin-bottom: 1rem;">
+            <div><strong>Reviewed By:</strong> {{ complaint.analysis.verified_by or 'Administrator' }} &bull; <span class="muted">{{ complaint.analysis.verified_at }}</span></div>
+            {% if complaint.analysis.admin_feedback %}
+              <div style="margin-top: 0.4rem;"><strong>Administrator Feedback:</strong> {{ complaint.analysis.admin_feedback }}</div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('complaints.verify_root_cause_route', complaint_id=complaint.id) }}">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="verification_status">Verification Decision</label>
+              <select id="verification_status" name="verification_status" class="form-control">
+                {% for opt in ['Pending', 'Verified', 'Rejected'] %}
+                  <option value="{{ opt }}" {% if v_status == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="verified_by">Administrator Name</label>
+              <input type="text" id="verified_by" name="verified_by" value="{{ complaint.analysis.verified_by or 'Administrator' }}" class="form-control" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="admin_feedback">Administrator Feedback / Review Notes</label>
+            <textarea id="admin_feedback" name="admin_feedback" rows="2" placeholder="Confirm actual root cause, explain rejection, or add inspection findings..." class="form-control">{{ complaint.analysis.admin_feedback or '' }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Verification Decision</button>
+        </form>
+      {% else %}
+        <p class="empty-state">
+          Generate a probable root-cause hypothesis first before recording administrator verification.
+        </p>
+      {% endif %}
+    </section>
+
+    <!-- Step 3 Feature 2: Preventive Recommendations -->
+    <section class="card">
+      <div class="card-header">
+        <h2>Preventive Recommendations</h2>
+        {% if complaint.analysis and complaint.analysis.parsed_recommendations %}
+          <span class="chip">{{ complaint.analysis.parsed_recommendations | length }} Suggestion(s)</span>
+        {% else %}
+          <span class="chip">0 Suggestions</span>
+        {% endif %}
+      </div>
+
+      {% if complaint.analysis and complaint.analysis.parsed_recommendations %}
+        <div class="similar-list">
+          {% for rec in complaint.analysis.parsed_recommendations %}
+            <div class="similar-item">
+              <div class="similar-top">
+                <div>
+                  <strong>{{ rec.action_title }}</strong>
+                  <div class="muted">Suggested Department: <strong>{{ rec.department }}</strong></div>
+                </div>
+                <div class="similar-scores">
+                  <span class="priority-badge priority-{{ rec.priority | lower }}">{{ rec.priority }} Priority</span>
+                  <span class="source-badge {% if 'Fallback' in rec.source %}source-fallback{% else %}source-ai{% endif %}">
+                    {{ rec.source }}
+                  </span>
+                </div>
+              </div>
+              <p class="similar-reason">{{ rec.recommendation }}</p>
+              <div class="prevention-box">
+                <strong>How this prevents recurrence:</strong> {{ rec.prevention_mechanism }}
+              </div>
+              <form method="POST" action="{{ url_for('dashboard.create_intervention_route') }}" style="margin-top: 0.7rem;">
+                <input type="hidden" name="complaint_id" value="{{ complaint.id }}" />
+                <input type="hidden" name="analysis_id" value="{{ complaint.analysis.id }}" />
+                <input type="hidden" name="action_title" value="{{ rec.action_title }}" />
+                <input type="hidden" name="recommendation" value="{{ rec.recommendation }}" />
+                <input type="hidden" name="prevention_mechanism" value="{{ rec.prevention_mechanism }}" />
+                <input type="hidden" name="department" value="{{ rec.department }}" />
+                <input type="hidden" name="priority" value="{{ rec.priority }}" />
+                <input type="hidden" name="status" value="Planned" />
+                <input type="hidden" name="source" value="{{ rec.source }}" />
+                <input type="hidden" name="next" value="{{ url_for('complaints.complaint_detail', complaint_id=complaint.id) }}" />
+                <button type="submit" class="btn btn-sm btn-secondary">+ Adopt as Tracked Intervention</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-state">
+          No preventive recommendations generated yet. Click <strong>Analyze Root Cause &amp; Recommendations</strong> in the sidebar.
+        </p>
+      {% endif %}
+
+      {% if complaint.analysis %}
+        <div class="analysis-box" style="margin-top: 1.1rem;">
+          <div class="card-header" style="margin-bottom: 0.6rem;">
+            <strong>Officer Feedback on Preventive Recommendations</strong>
+            {% set rec_dec = complaint.analysis.recommendation_decision or 'Pending' %}
+            <span class="verify-badge verify-{{ 'verified' if rec_dec == 'Accepted' else ('rejected' if rec_dec == 'Rejected' else 'pending') }}">
+              {{ rec_dec }}
+            </span>
+          </div>
+          <form method="POST" action="{{ url_for('complaints.recommendation_feedback_route', complaint_id=complaint.id) }}">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="recommendation_decision">Officer Decision</label>
+                <select id="recommendation_decision" name="recommendation_decision" class="form-control">
+                  {% for opt in ['Pending', 'Accepted', 'Modified', 'Rejected'] %}
+                    <option value="{{ opt }}" {% if rec_dec == opt %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="recommendation_feedback">Officer Notes / Modification Details</label>
+                <input type="text" id="recommendation_feedback" name="recommendation_feedback" value="{{ complaint.analysis.recommendation_feedback or '' }}" placeholder="Describe modifications or reason for decision..." class="form-control" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Save Officer Feedback</button>
+          </form>
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- Step 3 Feature 4: Tracked Preventive Interventions for this Complaint -->
+    <section class="card">
+      <div class="card-header">
+        <h2>Tracked Preventive Interventions</h2>
+        <a href="{{ url_for('dashboard.interventions_hub') }}" class="text-link">Open Full Tracker &rarr;</a>
+      </div>
+
+      {% if complaint.interventions %}
+        <div class="interventions-list" style="margin-top: 0;">
+          {% for item in complaint.interventions %}
+            <div class="intervention-item">
+              <div class="intervention-top">
+                <div>
+                  <strong>{{ item.action_title }}</strong>
+                  <div class="muted">{{ item.department }} &bull; Date: {{ item.intervention_date or item.created_at[:10] }} &bull; {{ item.source }}</div>
+                </div>
+                <div class="similar-scores">
+                  <span class="priority-badge priority-{{ item.priority | lower }}">{{ item.priority }}</span>
+                  <span class="status-badge status-{{ item.status | lower | replace(' ', '-') }}">{{ item.status }}</span>
+                </div>
+              </div>
+              <p>{{ item.recommendation }}</p>
+              {% if item.prevention_mechanism %}
+                <div class="prevention-box" style="margin-top: 0.5rem;">
+                  <strong>Prevention Mechanism:</strong> {{ item.prevention_mechanism }}
+                </div>
+              {% endif %}
+              {% if item.frequency_comparison %}
+                <div class="freq-box">
+                  <div><strong>Before vs. After Frequency:</strong> {{ item.frequency_comparison.summary }}</div>
+                  <div class="muted" style="font-size: 0.78rem; margin-top: 0.2rem;">{{ item.frequency_comparison.disclaimer }}</div>
+                </div>
+              {% endif %}
+              <form method="POST" action="{{ url_for('dashboard.update_intervention_status_route', intervention_id=item.id) }}" class="inline-status-form">
+                <input type="hidden" name="next" value="{{ url_for('complaints.complaint_detail', complaint_id=complaint.id) }}" />
+                <select name="status" class="form-control form-control-sm">
+                  {% for st in ['Planned', 'In Progress', 'Completed'] %}
+                    <option value="{{ st }}" {% if item.status == st %}selected{% endif %}>{{ st }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-secondary">Update Intervention Status</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-state">No tracked interventions recorded for this complaint yet.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Sidebar Actions -->
+  <aside class="detail-side">
+    <section class="card" style="margin-bottom: 1.25rem;">
+      <h3>Root-Cause &amp; Prevention</h3>
+      <p class="muted" style="margin-top: 0;">
+        Analyze this complaint together with similar/repeat cases to propose probable root causes and preventive recommendations.
+      </p>
+      <form method="POST" action="{{ url_for('complaints.generate_root_cause_route', complaint_id=complaint.id) }}">
+        <button type="submit" class="btn btn-primary btn-block">Analyze Root Cause &amp; Recommendations</button>
+      </form>
+    </section>
+
+    <section class="card" style="margin-bottom: 1.25rem;">
+      <h3>Complaint Intelligence</h3>
+      <p class="muted" style="margin-top: 0;">
+        Run or refresh AI categorization, semantic similarity matching, and repeat pattern detection.
+      </p>
+      <form method="POST" action="{{ url_for('complaints.analyze_complaint_route', complaint_id=complaint.id) }}">
+        <label class="checkbox-row">
+          <input type="checkbox" name="apply_category" value="1" />
+          <span>Update complaint category to AI prediction</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-block">Run AI Intelligence</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3>Manage Complaint Status</h3>
+      <form method="POST" action="{{ url_for('complaints.change_status', complaint_id=complaint.id) }}">
+        <div class="form-group">
+          <label for="status">Current Status</label>
+          <select id="status" name="status" class="form-control">
+            {% for st in statuses %}
+              <option value="{{ st }}" {% if complaint.status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block">Update Status</button>
+      </form>
+    </section>
+  </aside>
+</div>
 {% endblock %}

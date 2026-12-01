@@ -1,15 +1,186 @@
 {% extends "base.html" %}
-<!--
-  complaint/submit.html
-  PURPOSE: The form page where a user submits a new complaint.
-  FUTURE CODE:
-    - Input: Full Name, Email, Complaint Title, Complaint Description
-    - A "Submit" button
-    - On success: show a confirmation message with the complaint ID
-    - JavaScript (complaint.js) handles form validation before submission
--->
-{% block title %}Submit a Complaint{% endblock %}
+
+{% block title %}Submit a Grievance — GrievanceIQ{% endblock %}
+
 {% block content %}
-  <!-- Complaint submission form goes here -->
-  <h2>Submit a Complaint</h2>
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Intake Portal</span>
+    <h1>Submit a New Grievance</h1>
+    <p class="subtitle">
+      Provide clear details about the issue and affected department so it can be tracked and analyzed for root causes.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">&larr; Back to Complaints</a>
+  </div>
+</section>
+
+<div class="form-layout">
+  <section class="card form-card">
+    <form method="POST" action="{{ url_for('complaints.submit_complaint') }}" id="complaint-form" novalidate>
+      <div class="form-group">
+        <label for="title">Complaint Title <span class="required">*</span></label>
+        <input
+          type="text"
+          id="title"
+          name="title"
+          value="{{ form_data.title }}"
+          placeholder="e.g., Frequent Wi-Fi disconnections in Block B"
+          maxlength="150"
+          class="form-control {% if errors.title %}is-invalid{% endif %}"
+          required
+        />
+        {% if errors.title %}
+          <span class="field-error">{{ errors.title }}</span>
+        {% endif %}
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="category">Category <span class="required">*</span></label>
+          <select
+            id="category"
+            name="category"
+            class="form-control {% if errors.category %}is-invalid{% endif %}"
+            required
+          >
+            <option value="">-- Select a category --</option>
+            <option value="{{ auto_category }}" {% if form_data.category == auto_category %}selected{% endif %}>
+              Auto-Detect (AI) &mdash; Classify automatically
+            </option>
+            {% for cat in categories %}
+              <option value="{{ cat }}" {% if form_data.category == cat %}selected{% endif %}>
+                {{ cat }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if errors.category %}
+            <span class="field-error">{{ errors.category }}</span>
+          {% else %}
+            <span class="field-hint">Choose Auto-Detect to let Gemini classify from your title and description.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="department">Location or Department <span class="required">*</span></label>
+          <input
+            type="text"
+            id="department"
+            name="department"
+            list="department-suggestions"
+            value="{{ form_data.department }}"
+            placeholder="e.g., IT Support, Hostel Block C"
+            maxlength="100"
+            class="form-control {% if errors.department %}is-invalid{% endif %}"
+            required
+          />
+          <datalist id="department-suggestions">
+            {% for dept in departments %}
+              <option value="{{ dept }}"></option>
+            {% endfor %}
+          </datalist>
+          {% if errors.department %}
+            <span class="field-error">{{ errors.department }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="location">Location Zone (Demo / Non-Personal)</label>
+          <input
+            type="text"
+            id="location"
+            name="location"
+            list="location-suggestions"
+            value="{{ form_data.location }}"
+            placeholder="e.g., Engineering Block B (Demo)"
+            maxlength="100"
+            class="form-control {% if errors.location %}is-invalid{% endif %}"
+          />
+          <datalist id="location-suggestions">
+            {% for loc in locations %}
+              <option value="{{ loc }}"></option>
+            {% endfor %}
+          </datalist>
+          <span class="field-hint">Use an aggregated zone or block only; do not enter personal home addresses.</span>
+          {% if errors.location %}
+            <span class="field-error">{{ errors.location }}</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="language">Complaint Language</label>
+          <select id="language" name="language" class="form-control">
+            {% for lang in languages %}
+              <option value="{{ lang }}" {% if form_data.language == lang %}selected{% endif %}>
+                {% if lang == 'Hindi' %}Hindi (हिन्दी){% else %}{{ lang }}{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          <span class="field-hint">Supports English or Hindi (हिन्दी). Original complaint text is preserved.</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="submitted_by">Submitted By (Optional)</label>
+        <input
+          type="text"
+          id="submitted_by"
+          name="submitted_by"
+          value="{{ form_data.submitted_by }}"
+          placeholder="Your name or leave blank for Anonymous"
+          maxlength="100"
+          class="form-control {% if errors.submitted_by %}is-invalid{% endif %}"
+        />
+        {% if errors.submitted_by %}
+          <span class="field-error">{{ errors.submitted_by }}</span>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <div class="label-row">
+          <label for="description">Detailed Description <span class="required">*</span></label>
+          <span class="char-counter" id="desc-counter">0 / 3000</span>
+        </div>
+        <textarea
+          id="description"
+          name="description"
+          rows="6"
+          maxlength="3000"
+          placeholder="Describe what happened, where it occurred, how often it happens, and its impact..."
+          class="form-control {% if errors.description %}is-invalid{% endif %}"
+          required
+        >{{ form_data.description }}</textarea>
+        {% if errors.description %}
+          <span class="field-error">{{ errors.description }}</span>
+        {% else %}
+          <span class="field-hint">Minimum 15 characters. Include specific locations, dates, or reference IDs if known.</span>
+        {% endif %}
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Submit Grievance</button>
+        <a href="{{ url_for('dashboard.home') }}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </section>
+
+  <aside class="card guide-card">
+    <h3>Submission Guidelines</h3>
+    <ul class="guide-list">
+      <li>Use a clear, specific <strong>Title</strong> summarizing the problem.</li>
+      <li>Select the closest <strong>Category</strong> and specify the exact <strong>Location or Department</strong>.</li>
+      <li>Describe how frequently the issue occurs so repeat patterns can be detected in upcoming phases.</li>
+    </ul>
+    <div class="info-note">
+      <strong>AI Intelligence Active:</strong> Every submission is automatically analyzed for category classification, semantically similar past complaints, and recurring department/category patterns.
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/complaint.js') }}"></script>
 {% endblock %}

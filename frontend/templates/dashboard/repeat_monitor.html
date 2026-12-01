@@ -1,15 +1,208 @@
 {% extends "base.html" %}
-<!--
-  dashboard/repeat_monitor.html
-  PURPOSE: Shows complaints that have been flagged as repeats.
-  FUTURE CODE:
-    - A table of all repeat complaints
-    - Each row shows: Original complaint, New complaint, Similarity score
-    - Repeat rate metric shown prominently
-    - Option to dismiss a repeat flag if it was wrongly flagged
--->
-{% block title %}Repeat Complaint Monitor{% endblock %}
+
+{% block title %}Repeat Complaint Monitor — GrievanceIQ{% endblock %}
+
 {% block content %}
-  <!-- Repeat complaints table goes here -->
-  <h2>Repeat Complaint Monitor</h2>
+<section class="page-header">
+  <div>
+    <span class="eyebrow">Pattern Intelligence</span>
+    <h1>Repeat Complaint Monitor</h1>
+    <p class="subtitle">
+      Grouped semantically similar complaints and recurring category/department patterns detected across GrievanceIQ.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">All Complaints</a>
+    <a href="{{ url_for('complaints.submit_complaint') }}" class="btn btn-primary">+ Submit Complaint</a>
+  </div>
+</section>
+
+<section class="kpi-grid">
+  <article class="kpi-card">
+    <div class="kpi-label">Total Complaints</div>
+    <div class="kpi-value">{{ overview.total_complaints }}</div>
+    <div class="kpi-foot">Analyzed in registry</div>
+  </article>
+  <article class="kpi-card kpi-open">
+    <div class="kpi-label">Flagged Repeats</div>
+    <div class="kpi-value">{{ overview.repeat_count }}</div>
+    <div class="kpi-foot">Part of recurring patterns</div>
+  </article>
+  <article class="kpi-card kpi-progress">
+    <div class="kpi-label">Repeat Rate</div>
+    <div class="kpi-value">{{ overview.repeat_rate }}%</div>
+    <div class="kpi-foot">Share of recurring grievances</div>
+  </article>
+  <article class="kpi-card kpi-resolved">
+    <div class="kpi-label">Related Groups</div>
+    <div class="kpi-value">{{ overview.clusters | length }}</div>
+    <div class="kpi-foot">Semantic similarity clusters</div>
+  </article>
+</section>
+
+<!-- Grouped Similar Complaint Clusters -->
+<section class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2>Grouped Related Complaint Clusters</h2>
+    <span class="chip">{{ overview.clusters | length }} Cluster(s)</span>
+  </div>
+
+  {% if overview.clusters %}
+    <div class="cluster-grid">
+      {% for cluster in overview.clusters %}
+        <div class="cluster-card">
+          <div class="cluster-top">
+            <div>
+              <strong>Cluster: <span class="mono">{{ cluster.group_key }}</span></strong>
+              <div class="muted">{{ cluster.primary_category }} &bull; {{ cluster.primary_department }}</div>
+            </div>
+            <div class="similar-scores">
+              <span class="score-pill">{{ cluster.member_count }} Related</span>
+              {% if cluster.top_similarity_percent %}
+                <span class="chip">Peak {{ cluster.top_similarity_percent }}% Match</span>
+              {% endif %}
+              <span class="source-badge {% if 'Fallback' in cluster.source %}source-fallback{% else %}source-ai{% endif %}">
+                {{ cluster.source }}
+              </span>
+              {% if cluster.members %}
+                <form method="POST" action="{{ url_for('complaints.generate_root_cause_route', complaint_id=cluster.members[0].id) }}" style="display:inline;">
+                  <button type="submit" class="btn btn-sm btn-primary">Analyze Root Cause</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+
+          <ul class="cluster-members">
+            {% for m in cluster.members %}
+              <li>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=m.id) }}" class="mono">
+                  {{ m.complaint_code }}
+                </a>
+                <span>{{ m.title }}</span>
+                <span class="status-badge status-{{ m.status | lower | replace(' ', '-') }}">{{ m.status }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty-state">
+      No grouped similarity clusters yet. Submit a new complaint or click <strong>Run AI Intelligence</strong> on a complaint detail page to detect semantic clusters.
+    </p>
+  {% endif %}
+</section>
+
+<!-- Category + Department Recurring Hotspots -->
+<section class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2>Category &amp; Department Recurring Hotspots</h2>
+    <span class="chip">{{ overview.department_patterns | length }} Pattern(s)</span>
+  </div>
+
+  {% if overview.department_patterns %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Department / Location</th>
+            <th>Related Count</th>
+            <th>Supporting Complaint IDs</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pat in overview.department_patterns %}
+            <tr>
+              <td><span class="chip">{{ pat.category }}</span></td>
+              <td>{{ pat.department }}</td>
+              <td><strong>{{ pat.count }}</strong> complaints</td>
+              <td>
+                <div class="id-pill-row">
+                  {% for cid in pat.complaint_ids %}
+                    <a href="{{ url_for('complaints.complaint_detail', complaint_id=cid) }}" class="id-pill mono">
+                      GRV-{{ "%04d"|format(cid) }}
+                    </a>
+                  {% endfor %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-state">No multi-complaint department hotspots detected yet.</p>
+  {% endif %}
+</section>
+
+<!-- Flagged Repeat Complaints -->
+<section class="card table-card">
+  <div class="card-header">
+    <h2>Flagged Repeat Complaints</h2>
+    <span class="chip">{{ overview.repeat_complaints | length }} Flagged</span>
+  </div>
+
+  {% if overview.repeat_complaints %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Complaint ID</th>
+            <th>Title</th>
+            <th>Category &amp; Dept</th>
+            <th>Supporting IDs</th>
+            <th>Intelligence Source</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in overview.repeat_complaints %}
+            <tr>
+              <td class="mono">{{ item.complaint_code }}</td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="row-title">
+                  {{ item.title }}
+                </a>
+              </td>
+              <td>
+                <span class="chip">{{ item.category }}</span>
+                <div class="muted">{{ item.department }}</div>
+              </td>
+              <td>
+                {% if item.supporting_codes %}
+                  <div class="id-pill-row">
+                    {% for m in item.supporting_matches %}
+                      <a href="{{ url_for('complaints.complaint_detail', complaint_id=m.id) }}" class="id-pill mono">
+                        {{ m.complaint_code }} ({{ m.similarity_percent }}%)
+                      </a>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <span class="muted">Seeded repeat flag</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if item.analysis and item.analysis.analysis_source %}
+                  <span class="source-badge {% if 'Fallback' in item.analysis.analysis_source %}source-fallback{% else %}source-ai{% endif %}">
+                    {{ item.analysis.analysis_source }}
+                  </span>
+                {% else %}
+                  <span class="chip">Baseline Flag</span>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{{ url_for('complaints.complaint_detail', complaint_id=item.id) }}" class="btn btn-sm btn-secondary">
+                  Inspect
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-state">No repeat complaints flagged yet.</p>
+  {% endif %}
+</section>
 {% endblock %}

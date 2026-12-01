@@ -1,9 +1,473 @@
-/* complaint.css */
-/* PURPOSE: Styles for complaint-related pages (submit form, list, detail). */
-/* FUTURE CODE:
-   - Form input field styles (borders, focus glow, padding)
-   - Complaint table styles (alternating row colors, hover effect)
-   - AI analysis result card (highlighted box for root cause and recommendations)
-   - Repeat complaint badge (red warning pill)
-   - Similar complaints list styling
-*/
+/* complaint.css — Styles for complaint submission form, filters, and detail view */
+
+.form-layout {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.form-group {
+  margin-bottom: 1.1rem;
+}
+
+.form-group label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.char-counter {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.required {
+  color: var(--danger);
+}
+
+.form-control {
+  width: 100%;
+  padding: 0.62rem 0.8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.94rem;
+  font-family: inherit;
+  background: #ffffff;
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.form-control.is-invalid {
+  border-color: var(--danger);
+  background: #fffafa;
+}
+
+.field-error {
+  display: block;
+  margin-top: 0.32rem;
+  font-size: 0.82rem;
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 0.32rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.form-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.guide-card h3 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.guide-list {
+  padding-left: 1.15rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.info-note {
+  margin-top: 1.2rem;
+  padding: 0.9rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  font-size: 0.85rem;
+  color: #1e3a8a;
+}
+
+/* Filters */
+.filter-card {
+  margin-bottom: 1.25rem;
+}
+
+.filter-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr auto;
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.filter-field label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.28rem;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Detail Page */
+.detail-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 2.2fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.detail-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 0.95rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 0 0 1.25rem;
+}
+
+.meta-grid dt {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.meta-grid dd {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+.description-block h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.98rem;
+}
+
+.description-block p {
+  margin: 0;
+  white-space: pre-line;
+  color: var(--text);
+}
+
+.analysis-box {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.analysis-row p {
+  margin: 0.25rem 0 0;
+}
+
+.interventions-list {
+  margin-top: 1.25rem;
+}
+
+.interventions-list h3 {
+  margin: 0 0 0.75rem;
+  font-size: 0.98rem;
+}
+
+.intervention-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.intervention-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.intervention-item p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+/* Step 2: AI / Fallback Source Badges, Similarity Cards, and Repeat Clusters */
+.source-badge {
+  display: inline-block;
+  padding: 0.2rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.source-ai {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
+}
+
+.source-fallback {
+  background: #fefce8;
+  color: #854d0e;
+  border-color: #fde047;
+}
+
+.similar-list,
+.cluster-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.similar-item,
+.cluster-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.95rem 1rem;
+  background: var(--surface-muted);
+}
+
+.similar-top,
+.cluster-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.similar-scores {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.score-pill {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.similar-reason {
+  margin: 0.55rem 0;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.id-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.id-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.id-pill:hover {
+  border-color: var(--primary);
+  text-decoration: none;
+}
+
+.cluster-members {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cluster-members li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.65rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  margin-bottom: 0.9rem;
+  color: var(--text);
+}
+
+/* Step 3: Hypotheses, Verification Badges, Priority Pills, Frequency Boxes */
+.hypothesis-disclaimer {
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.86rem;
+  margin-bottom: 0.9rem;
+}
+
+.verification-card {
+  border-left: 4px solid #0f766e;
+}
+
+.verify-badge {
+  display: inline-block;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.verify-pending {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.verify-verified {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.verify-rejected {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.priority-badge {
+  display: inline-block;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.priority-high {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.priority-medium {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.priority-low {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.prevention-box {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.freq-box {
+  margin-top: 0.55rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  font-size: 0.86rem;
+  color: #1e3a8a;
+}
+
+.inline-status-form {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-top: 0.7rem;
+}
+
+.form-control-sm {
+  width: auto;
+  min-width: 150px;
+  padding: 0.36rem 0.6rem;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 960px) {
+  .form-layout,
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .filter-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filter-search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .form-row,
+  .filter-form,
+  .meta-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Error {{ code }} — GrievanceIQ{% endblock %}
+
+{% block content %}
+<section class="card error-card">
+  <span class="eyebrow">HTTP {{ code }}</span>
+  <h1>{{ title }}</h1>
+  <p class="subtitle">{{ message }}</p>
+  <div class="header-actions" style="margin-top: 1.5rem;">
+    <a href="{{ url_for('dashboard.home') }}" class="btn btn-primary">Go to Dashboard</a>
+    <a href="{{ url_for('complaints.list_complaints') }}" class="btn btn-secondary">Browse Complaints</a>
+  </div>
+</section>
+{% endblock %}
