@@ -31,6 +31,16 @@ def create_app(test_config: dict | None = None) -> Flask:
     # Register blueprints
     register_routes(app)
 
+    # Apply standard HTTP security headers to every response
+    @app.after_request
+    def apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        return response
+
     # Register friendly error pages
     @app.errorhandler(404)
     def not_found_error(error):
@@ -70,4 +80,4 @@ app = create_app()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=app.config.get("DEBUG", True))
+    app.run(host="0.0.0.0", port=port, debug=bool(app.config.get("DEBUG", False)))

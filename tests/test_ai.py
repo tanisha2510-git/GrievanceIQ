@@ -12,7 +12,7 @@ from ai.recommendation_engine import generate_recommendations
 from ai.root_cause_analyzer import analyze_root_causes
 from app import create_app
 from backend.models.analysis import fetch_analysis_by_complaint
-from backend.models.complaint import fetch_complaints
+from backend.models.complaint import fetch_complaints, insert_complaint
 from backend.models.db import init_db
 from backend.services.complaint_service import (
     analyze_and_store_complaint_intelligence,
@@ -389,3 +389,42 @@ def test_officer_recommendation_feedback_loop(isolated_db):
         assert res.status_code == 200
         assert b"Modified" in res.data
         assert b"Will expand DHCP pool first" in res.data
+
+
+def test_find_similar_complaints_includes_older_matches_beyond_200():
+    """Similarity detection must not silently drop older matching complaints when >200 rows exist."""
+    fd, db_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        init_db(db_path)
+        older_id = insert_complaint(
+            title="Frequent Wi-Fi disconnections in Engineering Block B",
+            description="Students in Engineering Block B experience Wi-Fi drops during lab sessions.",
+            category="IT & Infrastructure",
+            department="IT Support",
+            created_at="2026-01-01 10:00:00",
+            db_path=db_path,
+        )
+        for i in range(205):
+            insert_complaint(
+                title=f"Unrelated cafeteria snack item #{i}",
+                description=f"Cafeteria menu feedback number {i} regarding tea temperature.",
+                category="Service Quality",
+                department="Customer Operations",
+                created_at="2026-11-01 10:00:00",
+                db_path=db_path,
+            )
+
+        target = {
+            "id": 999,
+            "title": "Wi-Fi keeps disconnecting in Engineering Block B",
+            "description": "Wireless network drops during lab sessions in Block B.",
+            "category": "IT & Infrastructure",
+            "department": "IT Support",
+        }
+        res = find_similar_complaints(target, use_ai=False, db_path=db_path)
+        matched_ids = [m["id"] for m in res["matches"]]
+        assert older_id in matched_ids
+    finally:
+        if os.path.exists(db_path):
+            os.remove(db_path)

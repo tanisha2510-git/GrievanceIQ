@@ -22,11 +22,48 @@ CAUSATION_DISCLAIMER = (
 )
 
 
-def get_location_service_hotspots(db_path: str | None = None) -> list[dict]:
+def _compute_hotspots_from_complaints(all_complaints: list[dict]) -> list[dict]:
+    """Compute aggregated location/department/category hotspots in one linear pass."""
+    grouped: dict[tuple[str, str, str], dict[str, int]] = {}
+    for c in all_complaints:
+        loc = c.get("location") or "General Zone (Demo)"
+        dept = c.get("department") or ""
+        cat = c.get("category") or ""
+        key = (loc, dept, cat)
+        bucket = grouped.setdefault(key, {"total": 0, "repeat": 0, "open": 0})
+        bucket["total"] += 1
+        if c.get("is_repeat") == 1:
+            bucket["repeat"] += 1
+        if c.get("status") == "Open":
+            bucket["open"] += 1
+
+    hotspots = [
+        {
+            "location": loc,
+            "department": dept,
+            "category": cat,
+            "complaint_count": counts["total"],
+            "repeat_count": counts["repeat"],
+            "open_count": counts["open"],
+            "is_hotspot": counts["total"] >= 2 or counts["repeat"] >= 1,
+        }
+        for (loc, dept, cat), counts in grouped.items()
+    ]
+    hotspots.sort(key=lambda h: (-h["complaint_count"], -h["repeat_count"], h["location"]))
+    return hotspots
+
+
+def get_location_service_hotspots(
+    db_path: str | None = None,
+    all_complaints: list[dict] | None = None,
+) -> list[dict]:
     """
     Aggregate complaints by fictional demo location, department/service, and category.
     Exposes zero personal complainant data.
     """
+    if all_complaints is not None:
+        return _compute_hotspots_from_complaints(all_complaints)
+
     with db_session(db_path) as conn:
         rows = conn.execute(
             """
@@ -42,27 +79,69 @@ def get_location_service_hotspots(db_path: str | None = None) -> list[dict]:
             ORDER BY complaint_count DESC, repeat_count DESC, location ASC
             """
         ).fetchall()
-        hotspots = []
-        for r in rows:
-            hotspots.append(
-                {
-                    "location": r["location"],
-                    "department": r["department"],
-                    "category": r["category"],
-                    "complaint_count": int(r["complaint_count"] or 0),
-                    "repeat_count": int(r["repeat_count"] or 0),
-                    "open_count": int(r["open_count"] or 0),
-                    "is_hotspot": int(r["complaint_count"] or 0) >= 2 or int(r["repeat_count"] or 0) >= 1,
-                }
-            )
-        return hotspots
+        return [
+            {
+                "location": r["location"],
+                "department": r["department"],
+                "category": r["category"],
+                "complaint_count": int(r["complaint_count"] or 0),
+                "repeat_count": int(r["repeat_count"] or 0),
+                "open_count": int(r["open_count"] or 0),
+                "is_hotspot": int(r["complaint_count"] or 0) >= 2 or int(r["repeat_count"] or 0) >= 1,
+            }
+            for r in rows
+        ]
 
 
-def get_resolution_quality_metrics(db_path: str | None = None) -> dict:
+def _compute_resolution_quality_from_complaints(all_complaints: list[dict]) -> dict:
+    """Compute resolution quality metrics in one pass over complaints."""
+    resolved_total = 0
+    reopened_complaints = 0
+    total_reopen_events = 0
+    post_resolution_repeats = 0
+    sustained_resolutions = 0
+
+    for c in all_complaints:
+        reopened = int(c.get("reopened_count") or 0)
+        post_rep = int(c.get("post_resolution_repeat") or 0)
+        is_resolved = c.get("status") == "Resolved"
+        if is_resolved:
+            resolved_total += 1
+            if reopened == 0 and post_rep == 0:
+                sustained_resolutions += 1
+        if reopened > 0:
+            reopened_complaints += 1
+        total_reopen_events += reopened
+        if post_rep == 1:
+            post_resolution_repeats += 1
+
+    quality_rate = (
+        round((sustained_resolutions / resolved_total) * 100, 1)
+        if resolved_total > 0
+        else 100.0
+    )
+    return {
+        "resolved_total": resolved_total,
+        "reopened_complaints": reopened_complaints,
+        "total_reopen_events": total_reopen_events,
+        "post_resolution_repeats": post_resolution_repeats,
+        "sustained_resolutions": sustained_resolutions,
+        "resolution_quality_rate": quality_rate,
+        "warning_active": reopened_complaints > 0 or post_resolution_repeats > 0,
+    }
+
+
+def get_resolution_quality_metrics(
+    db_path: str | None = None,
+    all_complaints: list[dict] | None = None,
+) -> dict:
     """
     Distinguish 'Resolved' ticket status from sustained long-term resolution
     by tracking reopened complaints and post-resolution repeat complaints.
     """
+    if all_complaints is not None:
+        return _compute_resolution_quality_from_complaints(all_complaints)
+
     with db_session(db_path) as conn:
         row = conn.execute(
             """
@@ -145,77 +224,65 @@ def get_emerging_trend_alerts(
 
 def get_dashboard_summary(db_path: str | None = None) -> dict:
     """Return overall complaint counts, breakdowns, hotspots, resolution quality, and interventions."""
+    # Fetch each core table at most once and derive all aggregates in memory
+    all_complaints = fetch_complaints(db_path=db_path)
+    all_interventions = fetch_all_interventions(db_path=db_path)
+    latest_analyses = fetch_all_latest_analyses(db_path=db_path)
+
     with db_session(db_path) as conn:
-        totals_row = conn.execute(
+        analysis_totals = conn.execute(
             """
             SELECT
                 COUNT(*) AS total,
-                SUM(CASE WHEN status = 'Open' THEN 1 ELSE 0 END) AS open_count,
-                SUM(CASE WHEN status = 'In Progress' THEN 1 ELSE 0 END) AS in_progress_count,
-                SUM(CASE WHEN status = 'Resolved' THEN 1 ELSE 0 END) AS resolved_count,
-                SUM(CASE WHEN is_repeat = 1 THEN 1 ELSE 0 END) AS repeat_count
-            FROM complaints
+                SUM(CASE WHEN verification_status = 'Verified' THEN 1 ELSE 0 END) AS verified
+            FROM ai_analyses
             """
         ).fetchone()
+        analysis_count = int(analysis_totals["total"] or 0) if analysis_totals else 0
+        verified_count = int(analysis_totals["verified"] or 0) if analysis_totals else 0
 
-        total = int(totals_row["total"] or 0)
-        open_count = int(totals_row["open_count"] or 0)
-        in_progress_count = int(totals_row["in_progress_count"] or 0)
-        resolved_count = int(totals_row["resolved_count"] or 0)
-        repeat_count = int(totals_row["repeat_count"] or 0)
-        repeat_rate = round((repeat_count / total) * 100, 1) if total > 0 else 0.0
+    total = len(all_complaints)
+    open_count = 0
+    in_progress_count = 0
+    resolved_count = 0
+    repeat_count = 0
+    cat_counts: dict[str, int] = {}
+    dept_counts: dict[str, int] = {}
+    loc_counts: dict[str, int] = {}
+    comp_by_id: dict[int, dict] = {}
 
-        category_rows = conn.execute(
-            """
-            SELECT category, COUNT(*) AS count
-            FROM complaints
-            GROUP BY category
-            ORDER BY count DESC, category ASC
-            """
-        ).fetchall()
+    for c in all_complaints:
+        comp_by_id[c["id"]] = c
+        st = c.get("status")
+        if st == "Open":
+            open_count += 1
+        elif st == "In Progress":
+            in_progress_count += 1
+        elif st == "Resolved":
+            resolved_count += 1
+        if c.get("is_repeat") == 1:
+            repeat_count += 1
 
-        department_rows = conn.execute(
-            """
-            SELECT department, COUNT(*) AS count
-            FROM complaints
-            GROUP BY department
-            ORDER BY count DESC, department ASC
-            """
-        ).fetchall()
+        cat = c["category"]
+        dept = c["department"]
+        loc = c.get("location") or "General Zone (Demo)"
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        dept_counts[dept] = dept_counts.get(dept, 0) + 1
+        loc_counts[loc] = loc_counts.get(loc, 0) + 1
 
-        location_rows = conn.execute(
-            """
-            SELECT location, COUNT(*) AS count
-            FROM complaints
-            GROUP BY location
-            ORDER BY count DESC, location ASC
-            """
-        ).fetchall()
+    repeat_rate = round((repeat_count / total) * 100, 1) if total > 0 else 0.0
 
-        int_status_rows = conn.execute(
-            """
-            SELECT status, COUNT(*) AS count
-            FROM preventive_interventions
-            GROUP BY status
-            """
-        ).fetchall()
-        int_status_map = {r["status"]: int(r["count"] or 0) for r in int_status_rows}
-        intervention_count = sum(int_status_map.values())
+    int_status_map: dict[str, int] = {}
+    for inv in all_interventions:
+        ist = inv.get("status") or "Planned"
+        int_status_map[ist] = int_status_map.get(ist, 0) + 1
+    intervention_count = len(all_interventions)
 
-        analysis_row = conn.execute(
-            "SELECT COUNT(*) AS total FROM ai_analyses"
-        ).fetchone()
-        analysis_count = int(analysis_row["total"] or 0)
-
-        verified_row = conn.execute(
-            "SELECT COUNT(*) AS total FROM ai_analyses WHERE verification_status = 'Verified'"
-        ).fetchone()
-        verified_count = int(verified_row["total"] or 0)
+    interventions_list = [dict(item) for item in all_interventions[:5]]
+    for item in interventions_list:
+        item["complaint_code"] = format_complaint_code(item["complaint_id"])
 
     # Non-PII probable root causes summary for Final Dashboard
-    latest_analyses = fetch_all_latest_analyses(db_path=db_path)
-    all_complaints = fetch_complaints(db_path=db_path)
-    comp_by_id = {c["id"]: c for c in all_complaints}
     probable_root_causes = []
     for cid, analysis in latest_analyses.items():
         if not (analysis.get("root_cause") or analysis.get("parsed_root_cause_hypotheses")):
@@ -237,10 +304,6 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
             }
         )
 
-    interventions_list = fetch_all_interventions(db_path=db_path)[:5]
-    for item in interventions_list:
-        item["complaint_code"] = format_complaint_code(item["complaint_id"])
-
     recent_complaints = []
     for row in all_complaints[:6]:
         enriched = dict(row)
@@ -248,6 +311,10 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
         enriched["formatted_date"] = format_date(row.get("created_at"))
         enriched["short_description"] = truncate_text(row.get("description"), 95)
         recent_complaints.append(enriched)
+
+    sorted_cats = sorted(cat_counts.items(), key=lambda item: (-item[1], item[0]))
+    sorted_depts = sorted(dept_counts.items(), key=lambda item: (-item[1], item[0]))
+    sorted_locs = sorted(loc_counts.items(), key=lambda item: (-item[1], item[0]))
 
     return {
         "total": total,
@@ -267,34 +334,34 @@ def get_dashboard_summary(db_path: str | None = None) -> dict:
         "probable_root_causes": probable_root_causes[:5],
         "analysis_count": analysis_count,
         "verified_count": verified_count,
-        "location_hotspots": get_location_service_hotspots(db_path=db_path),
-        "resolution_quality": get_resolution_quality_metrics(db_path=db_path),
+        "location_hotspots": _compute_hotspots_from_complaints(all_complaints),
+        "resolution_quality": _compute_resolution_quality_from_complaints(all_complaints),
         "trend_alerts": get_emerging_trend_alerts(
             db_path=db_path, all_complaints=all_complaints
         ),
         "by_category": [
             {
-                "category": r["category"],
-                "count": r["count"],
-                "percent": round((r["count"] / total) * 100, 1) if total > 0 else 0,
+                "category": name,
+                "count": cnt,
+                "percent": round((cnt / total) * 100, 1) if total > 0 else 0,
             }
-            for r in category_rows
+            for name, cnt in sorted_cats
         ],
         "by_department": [
             {
-                "department": r["department"],
-                "count": r["count"],
-                "percent": round((r["count"] / total) * 100, 1) if total > 0 else 0,
+                "department": name,
+                "count": cnt,
+                "percent": round((cnt / total) * 100, 1) if total > 0 else 0,
             }
-            for r in department_rows
+            for name, cnt in sorted_depts
         ],
         "by_location": [
             {
-                "location": r["location"],
-                "count": r["count"],
-                "percent": round((r["count"] / total) * 100, 1) if total > 0 else 0,
+                "location": name,
+                "count": cnt,
+                "percent": round((cnt / total) * 100, 1) if total > 0 else 0,
             }
-            for r in location_rows
+            for name, cnt in sorted_locs
         ],
     }
 
@@ -438,15 +505,31 @@ def get_interventions_overview(
       - Root-cause hypotheses awaiting or having human verification
     """
     all_complaints = fetch_complaints(db_path=db_path)
-    complaint_by_id = {c["id"]: c for c in all_complaints}
+    complaint_by_id: dict[int, dict] = {}
+    complaints_by_dept: dict[str, list[dict]] = {}
+    complaints_by_cat: dict[str, list[dict]] = {}
+    for c in all_complaints:
+        complaint_by_id[c["id"]] = c
+        complaints_by_dept.setdefault(c.get("department") or "", []).append(c)
+        complaints_by_cat.setdefault(c.get("category") or "", []).append(c)
+
     interventions = fetch_all_interventions(status=status_filter or None, db_path=db_path)
 
     enriched_interventions = []
     for item in interventions:
         row = dict(item)
         row["complaint_code"] = format_complaint_code(item["complaint_id"])
+        target_dept = (item.get("department") or "").strip()
+        target_cat = (
+            item.get("category") or item.get("complaint_category") or ""
+        ).strip()
+        scoped = (
+            complaints_by_dept.get(target_dept, [])
+            if target_dept
+            else complaints_by_cat.get(target_cat, [])
+        )
         row["frequency_comparison"] = compute_intervention_frequency_comparison(
-            item, all_complaints=all_complaints, db_path=db_path
+            item, all_complaints=scoped, db_path=db_path
         )
         enriched_interventions.append(row)
 

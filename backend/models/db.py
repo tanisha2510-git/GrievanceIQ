@@ -22,15 +22,17 @@ def get_db_path(db_path: str | None = None) -> str:
 
 
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
-    """Open a SQLite connection with row dictionary access and foreign keys enabled."""
+    """Open a SQLite connection with row dictionary access, foreign keys, and safe pragmas."""
     resolved_path = get_db_path(db_path)
     parent_dir = os.path.dirname(resolved_path)
-    if parent_dir:
+    if parent_dir and not os.path.isdir(parent_dir):
         os.makedirs(parent_dir, exist_ok=True)
 
-    conn = sqlite3.connect(resolved_path)
+    conn = sqlite3.connect(resolved_path, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
     return conn
 
 

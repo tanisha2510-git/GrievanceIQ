@@ -4,6 +4,7 @@
 #          no .env file or external API credentials required.
 
 import os
+import secrets
 
 # Absolute path to the GrievanceIQ project root folder
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -17,11 +18,11 @@ def _resolve_db_path(raw_path: str) -> str:
 
 
 class Config:
-    """Application configuration using built-in defaults (no .env required)."""
+    """Application configuration with secure environment defaults."""
 
-    SECRET_KEY = "grievanceiq-demo-secret-key"
+    SECRET_KEY = (os.getenv("SECRET_KEY") or "").strip() or secrets.token_hex(32)
     DATABASE_PATH = _resolve_db_path(os.path.join("database", "grievanceiq.db"))
-    DEBUG = True
+    DEBUG = os.getenv("DEBUG", "False").strip().lower() in ("true", "1", "yes")
 
     # Mock / Offline Demo Mode: uses deterministic TF-IDF & rule-based intelligence
     # with zero external API calls or environment credentials.
